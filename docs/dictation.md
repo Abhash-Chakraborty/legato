@@ -62,6 +62,7 @@ While the bubble is on, it shows your dictation in place of the bar. Hovered dur
 | ------------------------------- | --------------------------------------------------------------------- |
 | Loading model...                | The speech model is still loading; your words follow once it's ready  |
 | A waveform                      | Legato is listening                                                   |
+| No sound. Muted?                | The microphone has sent no sound at all for over two seconds          |
 | Transcribing...                 | The speech model is writing up what you said                          |
 | Fixing words...                 | Your AI model is checking for misheard Dictionary words               |
 | Cleaning up...                  | Your AI model is smoothing the text (Cleanup at Medium)               |
@@ -71,6 +72,8 @@ While the bubble is on, it shows your dictation in place of the bar. Hovered dur
 | Pasted 12 words into Outlook    | Done, with Correct and Undo. Turn this off with Confirm after pasting |
 
 Once a step has taken two seconds or more, the bar adds its seconds, so a slow step doesn't look stuck.
+
+No sound. Muted? means the microphone sends nothing at all, not even the hum of a quiet room, which is what a muted or switched-off microphone does. Unmute it and the waveform comes back; or pick another one in Settings › Audio.
 
 ## Correct a dictation
 

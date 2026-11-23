@@ -1,6 +1,13 @@
 //! API keys for AI providers. They live in Windows Credential Manager, one
 //! generic credential per provider ("Legato/anthropic"), and never in the
 //! settings file, so a copied settings file or a bug report can't carry them.
+//!
+//! Legato started as administrator by its scheduled task can read Credential
+//! Manager but not write to it: Windows answers "A specified logon session
+//! does not exist" (ERROR_NO_SUCH_LOGON_SESSION). A key saved then goes into a
+//! file in Legato's data folder instead, encrypted with DPAPI for this Windows
+//! account, and that file wins over Credential Manager until a save there
+//! works again.
 
 use crate::settings::{self, AppSettings};
 use log::{info, warn};
@@ -14,7 +21,7 @@ fn target(provider_id: &str) -> String {
 #[cfg(windows)]
 mod vault {
     use windows::core::{HSTRING, PWSTR};
-    use windows::Win32::Foundation::ERROR_NOT_FOUND;
+    use windows::Win32::Foundation::{ERROR_NOT_FOUND, ERROR_NO_SUCH_LOGON_SESSION};
     use windows::Win32::Security::Credentials::{
         CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE,
         CRED_TYPE_GENERIC,
@@ -24,7 +31,24 @@ mod vault {
         error.code() == ERROR_NOT_FOUND.to_hresult()
     }
 
+    fn no_session(error: &windows::core::Error) -> bool {
+        error.code() == ERROR_NO_SUCH_LOGON_SESSION.to_hresult()
+    }
+
+    /// A saved file overrides Credential Manager; an empty one means removed.
     pub fn read(target: &str) -> Result<Option<String>, String> {
+        match super::sealed::read(target) {
+            Some(Ok(value)) if value.is_empty() => Ok(None),
+            Some(Ok(value)) => Ok(Some(value)),
+            Some(Err(e)) => {
+                log::warn!("Couldn't read {target} from Legato's key file: {e}");
+                read_vault(target)
+            }
+            None => read_vault(target),
+        }
+    }
+
+    fn read_vault(target: &str) -> Result<Option<String>, String> {
         let name = HSTRING::from(target);
         let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
         match unsafe { CredReadW(&name, CRED_TYPE_GENERIC, None, &mut credential) } {
@@ -65,14 +89,33 @@ mod vault {
             ..Default::default()
         };
         // SAFETY: every pointer in `credential` outlives the call.
-        unsafe { CredWriteW(&credential, 0) }.map_err(|e| e.message())
+        match unsafe { CredWriteW(&credential, 0) } {
+            Ok(()) => {
+                super::sealed::remove(target);
+                Ok(())
+            }
+            Err(e) if no_session(&e) => {
+                log::info!("Credential Manager won't take {target} in this session; keeping it in Legato's key file");
+                super::sealed::write(target, secret)
+            }
+            Err(e) => Err(e.message()),
+        }
     }
 
     pub fn delete(target: &str) -> Result<(), String> {
         let name = HSTRING::from(target);
         match unsafe { CredDeleteW(&name, CRED_TYPE_GENERIC, None) } {
-            Ok(()) => Ok(()),
-            Err(e) if not_found(&e) => Ok(()),
+            Ok(()) => {
+                super::sealed::remove(target);
+                Ok(())
+            }
+            Err(e) if not_found(&e) => {
+                super::sealed::remove(target);
+                Ok(())
+            }
+            // The old value stays in Credential Manager, so an empty file
+            // stands in front of it.
+            Err(e) if no_session(&e) => super::sealed::write(target, ""),
             Err(e) => Err(e.message()),
         }
     }
@@ -83,11 +126,13 @@ mod vault {
         let filter = HSTRING::from(filter);
         let mut count = 0u32;
         let mut list: *mut *mut CREDENTIALW = std::ptr::null_mut();
-        let mut names = Vec::new();
+        let mut names = super::sealed::list();
         // SAFETY: on success Windows hands back `count` credential pointers
         // in one allocation, read here and freed once.
         unsafe {
             if CredEnumerateW(&filter, None, &mut count, &mut list).is_err() {
+                names.sort();
+                names.dedup();
                 return names;
             }
             for i in 0..count as usize {
@@ -98,8 +143,126 @@ mod vault {
             }
             CredFree(list as *const _);
         }
+        names.sort();
+        names.dedup();
         names
     }
+}
+
+/// Secrets Credential Manager refused, as DPAPI-encrypted files in
+/// `<data folder>/keys`, one per target ("Legato/openai" → `Legato~openai.key`).
+#[cfg(windows)]
+mod sealed {
+    use std::path::PathBuf;
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+
+    const IDENTIFIER: &str = "io.github.abhash-chakraborty.legato";
+
+    fn dir() -> Option<PathBuf> {
+        if let Some(dir) = crate::portable::data_dir() {
+            return Some(dir.join("keys"));
+        }
+        std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join(IDENTIFIER).join("keys"))
+    }
+
+    fn file(target: &str) -> Option<PathBuf> {
+        dir().map(|d| d.join(format!("{}.key", super::file_stem(target))))
+    }
+
+    /// Runs DPAPI over `data` and returns its output, freeing Windows' copy.
+    fn crypt(data: &[u8], protect: bool) -> Result<Vec<u8>, String> {
+        let input = CRYPT_INTEGER_BLOB {
+            cbData: data.len() as u32,
+            pbData: data.as_ptr() as *mut u8,
+        };
+        let mut output = CRYPT_INTEGER_BLOB::default();
+        // SAFETY: `input` borrows `data` for the call; on success Windows
+        // allocates `output`, which is copied and freed once with LocalFree.
+        unsafe {
+            if protect {
+                CryptProtectData(
+                    &input,
+                    None,
+                    None,
+                    None,
+                    None,
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
+            } else {
+                CryptUnprotectData(
+                    &input,
+                    None,
+                    None,
+                    None,
+                    None,
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
+            }
+            .map_err(|e| e.message())?;
+            if output.pbData.is_null() {
+                return Ok(Vec::new());
+            }
+            let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+            LocalFree(Some(HLOCAL(output.pbData as *mut _)));
+            Ok(bytes)
+        }
+    }
+
+    /// None when there's no file for `target`.
+    pub fn read(target: &str) -> Option<Result<String, String>> {
+        let bytes = std::fs::read(file(target)?).ok()?;
+        Some(crypt(&bytes, false).and_then(|plain| {
+            String::from_utf8(plain).map_err(|_| "the saved key isn't valid text".to_string())
+        }))
+    }
+
+    pub fn write(target: &str, secret: &str) -> Result<(), String> {
+        let path = file(target).ok_or("there's no data folder")?;
+        let sealed = crypt(secret.as_bytes(), true)?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let temp = path.with_extension("tmp");
+        std::fs::write(&temp, sealed).map_err(|e| e.to_string())?;
+        std::fs::rename(&temp, &path).map_err(|e| e.to_string())
+    }
+
+    pub fn remove(target: &str) {
+        if let Some(path) = file(target) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    pub fn list() -> Vec<String> {
+        let Some(dir) = dir() else { return Vec::new() };
+        std::fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .filter_map(|e| {
+                        let name = e.file_name().into_string().ok()?;
+                        Some(super::target_of(name.strip_suffix(".key")?))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+/// A file name for a target: "/" can't be in one, "~" can't be in a target.
+#[cfg(windows)]
+fn file_stem(target: &str) -> String {
+    target.replace('/', "~")
+}
+
+#[cfg(windows)]
+fn target_of(stem: &str) -> String {
+    stem.replace('~', "/")
 }
 
 /// Legato only ships on Windows; this keeps other builds compiling.
@@ -199,7 +362,7 @@ pub fn set_api_key(app: &AppHandle, provider_id: &str, key: &str) -> Result<(), 
     } else {
         vault::write(&target, key)
     }
-    .map_err(|e| format!("Couldn't save the key in Windows Credential Manager: {e}"))?;
+    .map_err(|e| format!("Windows Credential Manager said: {e}"))?;
 
     let mut settings = settings::get_settings(app);
     if settings

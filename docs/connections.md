@@ -17,9 +17,11 @@ Coming up, under the calendar list, shows the next meetings Legato knows about, 
 
 ### A calendar that only says Busy
 
-Some addresses share only when you're busy: every meeting is called Busy and has no link. Outlook does this when a calendar is published with Can view when I'm busy, and so does a Google calendar shared as free/busy. Legato says so under the calendar's name. Notes for those meetings get the usual "Meeting · date" title, which the summary then replaces, and the card can only offer Take notes.
+Some addresses share only when you're busy: every meeting is called Busy and has no link. Outlook does this when a calendar is published with Can view when I'm busy, and so does a Google calendar's public address (one ending in `/public/basic.ics`) when the calendar isn't public with all its details. Legato says so under the calendar's name, and names the public address when that's the cause. Notes for those meetings get the usual "Meeting · date" title, which the summary then replaces, and the card can only offer Take notes.
 
 To get names and links, publish the calendar with Can view all details in Outlook, or copy Secret address in iCal format in Google Calendar. Add that address and remove the old one. Some work accounts don't allow full details; then the calendar can only tell Legato when a meeting starts.
+
+During a Google Meet call, Legato also reads the meeting's link from the Meet window's title, so a note for a meeting the calendar showed only as Busy still keeps its link. When the title shows the meeting's name instead of its code, that names the note too.
 
 ### Add a calendar
 

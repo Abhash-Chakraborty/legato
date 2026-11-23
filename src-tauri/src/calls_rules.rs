@@ -219,6 +219,104 @@ pub fn is_meet_title(title: &str) -> bool {
         || t.contains("meet.google.com")
 }
 
+/// What a Meet window's title tells about the call: its link, from the
+/// meeting code ("Meet - abc-defg-hij - Google Chrome"), or its name when
+/// Meet shows that instead ("Meet - Weekly sync - Google Chrome").
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct MeetTitle {
+    pub link: Option<String>,
+    pub name: Option<String>,
+}
+
+/// Browsers' names at the end of a window title.
+const BROWSER_TITLES: &[&str] = &[
+    "google chrome",
+    "microsoft edge",
+    "microsoft\u{200b} edge",
+    "mozilla firefox",
+    "firefox",
+    "brave",
+    "opera",
+    "vivaldi",
+    "arc",
+    "chromium",
+];
+
+/// A Meet code: three letters, four, three ("abc-defg-hij").
+fn is_meet_code(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('-').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .zip([3, 4, 3])
+            .all(|(p, n)| p.len() == n && p.chars().all(|c| c.is_ascii_lowercase()))
+}
+
+/// Reads a Meet window's title; None when it isn't a Meet call's.
+pub fn meet_title(title: &str) -> Option<MeetTitle> {
+    let title = title.trim();
+    let lower = title.to_lowercase();
+    // "meet.google.com/abc-defg-hij" anywhere, as some browsers show it.
+    if let Some(at) = lower.find("meet.google.com/") {
+        let code: String = lower[at + 16..]
+            .chars()
+            .take_while(|c| c.is_ascii_lowercase() || *c == '-')
+            .collect();
+        if is_meet_code(&code) {
+            return Some(MeetTitle {
+                link: Some(format!("https://meet.google.com/{code}")),
+                name: None,
+            });
+        }
+    }
+    let rest = ["meet - ", "meet – ", "meet — ", "meet: "]
+        .iter()
+        .find(|p| lower.starts_with(**p))
+        .map(|p| &title[p.len()..])?;
+    // The browser's name, Edge's profile and "and 2 more pages" go.
+    let mut rest = rest.trim();
+    let last_cut = |text: &str| {
+        [" - ", " – ", " — "]
+            .iter()
+            .filter_map(|sep| text.rfind(sep).map(|i| (i, sep.len())))
+            .max_by_key(|(i, _)| *i)
+    };
+    if let Some((i, len)) = last_cut(rest) {
+        let tail = rest[i + len..].trim().to_lowercase();
+        if BROWSER_TITLES.iter().any(|b| tail == *b) {
+            rest = rest[..i].trim();
+            // Edge puts the profile's name before its own.
+            if tail.contains("edge") {
+                if let Some((i, _)) = last_cut(rest) {
+                    rest = rest[..i].trim();
+                }
+            }
+        }
+    }
+    // Edge: "abc-defg-hij and 2 more pages - Personal".
+    if let Some(i) = rest.match_indices(" and ").map(|(i, _)| i).find(|&i| {
+        let after = rest[i + 5..].trim_start_matches(|c: char| c.is_ascii_digit());
+        after.len() < rest.len() - i - 5 && after.starts_with(" more page")
+    }) {
+        rest = rest[..i].trim();
+    }
+    if is_meet_code(rest) {
+        return Some(MeetTitle {
+            link: Some(format!("https://meet.google.com/{rest}")),
+            name: None,
+        });
+    }
+    let name = rest.trim();
+    let plain = name.is_empty()
+        || name.eq_ignore_ascii_case("google meet")
+        || name.eq_ignore_ascii_case("meet")
+        || name.chars().count() > 120;
+    Some(MeetTitle {
+        link: None,
+        name: (!plain).then(|| name.to_string()),
+    })
+}
+
 /// The call a browser window's title shows: a Google Meet, Microsoft Teams
 /// or Zoom tab in front.
 pub fn web_call(title: &str) -> Option<CallApp> {
@@ -403,6 +501,43 @@ pub fn meet_people(listed: &[String], labels: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn meet_titles_give_the_link_or_the_name() {
+        let link = |t: &str| meet_title(t).and_then(|m| m.link);
+        let name = |t: &str| meet_title(t).and_then(|m| m.name);
+        assert_eq!(
+            link("Meet - abc-defg-hij - Google Chrome").as_deref(),
+            Some("https://meet.google.com/abc-defg-hij")
+        );
+        assert_eq!(
+            link("Meet – abc-defg-hij and 2 more pages - Personal - Microsoft\u{200b} Edge")
+                .as_deref(),
+            Some("https://meet.google.com/abc-defg-hij")
+        );
+        assert_eq!(
+            link("Meet - abc-defg-hij").as_deref(),
+            Some("https://meet.google.com/abc-defg-hij")
+        );
+        assert_eq!(
+            link("meet.google.com/xyz-abcd-efg - Mozilla Firefox").as_deref(),
+            Some("https://meet.google.com/xyz-abcd-efg")
+        );
+        assert_eq!(
+            name("Meet - Weekly sync - Google Chrome").as_deref(),
+            Some("Weekly sync")
+        );
+        assert_eq!(
+            name("Meet - Design review - Work - Microsoft Edge").as_deref(),
+            Some("Design review")
+        );
+        assert_eq!(name("Meet - abc-defg-hij - Google Chrome"), None);
+        assert_eq!(meet_title("Google Meet"), None);
+        assert_eq!(meet_title("YouTube - Google Chrome"), None);
+        // Not a code: wrong lengths or capitals.
+        assert_eq!(link("Meet - ab-defg-hij - Google Chrome"), None);
+        assert_eq!(link("Meet - ABC-DEFG-HIJ - Google Chrome"), None);
+    }
 
     #[test]
     fn meet_people_from_control_labels() {

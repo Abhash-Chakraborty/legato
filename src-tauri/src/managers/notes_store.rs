@@ -146,6 +146,11 @@ pub struct Note {
     /// The folder the note is in, by name.
     #[serde(default)]
     pub folder: Option<String>,
+    /// The meeting's link, such as "https://meet.google.com/abc-defg-hij":
+    /// from the calendar, or read from the Meet window when the calendar
+    /// shares no link.
+    #[serde(default)]
+    pub link: Option<String>,
     /// Corrections to the transcript will update the summary shortly.
     #[serde(default)]
     pub summary_due: bool,
@@ -272,7 +277,7 @@ pub struct NewNote<'a> {
 
 const COLUMNS: &str = "id, title, kind, status, app, app_path, microphone, system_audio,
     started_at, duration_ms, audio_file, my_notes, summary, decisions, summary_model,
-    summary_at, summary_error, failed_lines, edited_at, outline, attendees, seen, folder,
+    summary_at, summary_error, failed_lines, edited_at, outline, attendees, seen, folder, link,
     (SELECT COUNT(*) FROM note_line l WHERE l.note_id = note.id) AS lines,
     (SELECT COUNT(*) FROM note_failed_line f WHERE f.note_id = note.id) AS retryable";
 
@@ -316,6 +321,7 @@ fn map(row: &Row<'_>) -> rusqlite::Result<Note> {
             .unwrap_or_default(),
         seen: seen.and_then(|a| serde_json::from_str(&a).ok()),
         folder: row.get("folder")?,
+        link: row.get("link")?,
         summary_due: false,
         shots: Vec::new(),
     })
@@ -1103,6 +1109,12 @@ pub fn set_seen(conn: &Connection, id: i64, people: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// The meeting's link.
+pub fn set_link(conn: &Connection, id: i64, link: &str) -> Result<()> {
+    conn.execute("UPDATE note SET link = ?2 WHERE id = ?1", params![id, link])?;
+    Ok(())
+}
+
 /// The people invited to the meeting the note began with, and anyone seen
 /// in the call.
 pub fn set_attendees(conn: &Connection, id: i64, people: &[String]) -> Result<()> {
@@ -1231,9 +1243,10 @@ pub fn restore(conn: &mut Connection, deleted: &DeletedRecording) -> Result<()> 
     tx.execute(
         "INSERT INTO note (id, title, kind, status, app, app_path, microphone, system_audio,
             started_at, duration_ms, audio_file, my_notes, summary, decisions, summary_model,
-            summary_at, summary_error, failed_lines, edited_at, outline, attendees, folder, seen)
+            summary_at, summary_error, failed_lines, edited_at, outline, attendees, folder, seen,
+            link)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-            ?19, ?20, ?21, ?22, ?23)",
+            ?19, ?20, ?21, ?22, ?23, ?24)",
         params![
             n.id,
             n.title,
@@ -1257,7 +1270,8 @@ pub fn restore(conn: &mut Connection, deleted: &DeletedRecording) -> Result<()> 
             serde_json::to_string(&n.outline)?,
             serde_json::to_string(&n.attendees)?,
             n.folder,
-            n.seen.as_ref().map(serde_json::to_string).transpose()?
+            n.seen.as_ref().map(serde_json::to_string).transpose()?,
+            n.link
         ],
     )?;
     if let Some(folder) = &n.folder {
@@ -1498,7 +1512,7 @@ pub fn merge(
     };
     tx.execute(
         "UPDATE note SET duration_ms = ?2, audio_file = ?3, my_notes = ?4, attendees = ?5,
-            failed_lines = failed_lines + ?6, kind = ?7, seen = ?8
+            failed_lines = failed_lines + ?6, kind = ?7, seen = ?8, link = ?9
          WHERE id = ?1",
         params![
             earlier,
@@ -1508,7 +1522,8 @@ pub fn merge(
             serde_json::to_string(&attendees)?,
             b.failed_lines,
             kind.as_str(),
-            seen.as_ref().map(serde_json::to_string).transpose()?
+            seen.as_ref().map(serde_json::to_string).transpose()?,
+            a.link.as_ref().or(b.link.as_ref())
         ],
     )?;
     for table in ["note_tag", "note_speaker"] {

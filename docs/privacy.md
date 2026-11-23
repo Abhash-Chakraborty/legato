@@ -70,6 +70,8 @@ Settings › About › App data and Logs open these folders.
 
 API keys, calendar addresses, the Inyon hub's token and this PC's phone sync identity are kept in Windows Credential Manager as generic credentials named `Legato/…`, never in the settings file. A copied settings file or a log can't carry them.
 
+Legato started as administrator (Settings › General › Work in apps run as administrator) can read Credential Manager but Windows won't let it save there. A key saved then goes into `…\keys\` in the app data folder instead, encrypted with Windows' DPAPI so only your Windows account can read it, and it's used ahead of the copy in Credential Manager until a save there works again.
+
 ## How long Legato keeps things
 
 - **Dictations:** Settings › Privacy › History. Keep at most sets how many (500 to start with), and Keep recordings sets how long dictations and their recordings stay (After 2 weeks to start with). Never keeps them until you delete them.

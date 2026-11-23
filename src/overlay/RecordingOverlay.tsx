@@ -577,6 +577,8 @@ const RecordingOverlay: React.FC = () => {
   // Stay visually in an arming state until the backend processes the first
   // actual microphone sample chunk.
   const [captureReady, setCaptureReady] = useState(false);
+  // The microphone has sent no sound at all since the dictation began.
+  const [micQuiet, setMicQuiet] = useState(false);
   // Recording starts while the model loads in the background. Say so, otherwise
   // a cold start looks like an empty Live preview that ignores speech, then a
   // hung "Transcribing..." spinner. Once recording stops, any in-flight load is
@@ -685,6 +687,7 @@ const RecordingOverlay: React.FC = () => {
           overlayState === "caption"
         ) {
           setCaptureReady(false);
+          setMicQuiet(false);
           setStage(null);
           setWorkSince(0);
           smoothedLevelsRef.current = Array(16).fill(0);
@@ -852,6 +855,10 @@ const RecordingOverlay: React.FC = () => {
         setCaptureReady(true);
       });
 
+      const unlistenQuiet = await listen<boolean>("mic-quiet", (event) =>
+        setMicQuiet(event.payload === true),
+      );
+
       const unlistenLevel = await listen<number[]>("mic-level", (event) => {
         const newLevels = event.payload as number[];
         // Exponential smoothing across the 16 buckets, then take the first N
@@ -927,6 +934,7 @@ const RecordingOverlay: React.FC = () => {
         clearTimeout(hoverTimerRef.current);
         unlistenReady();
         unlistenLevel();
+        unlistenQuiet();
         unlistenStream();
         unlistenPhase();
         unlistenModel();
@@ -1050,7 +1058,11 @@ const RecordingOverlay: React.FC = () => {
   };
 
   // ---- Shared building blocks (one visual language for every overlay form) ----
-  const waveform = (
+  const waveform = micQuiet ? (
+    <span className="squiet" title={t("overlay.micQuietHelp")}>
+      {t("overlay.micQuiet")}
+    </span>
+  ) : (
     <div className={`swave ${captureReady ? "ready" : "arming"}`}>
       {levels.map((v, i) => (
         <i

@@ -990,6 +990,20 @@ pub fn update_overlay_enabled_cache(enabled: bool) {
     OVERLAY_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
+/// The microphone has sent no sound at all since the dictation began
+/// (`true`), or sound came after that (`false`).
+pub fn emit_mic_quiet(app_handle: &AppHandle, quiet: bool) {
+    if quiet {
+        log::warn!("The microphone has sent no sound since the dictation began");
+    } else {
+        log::info!("The microphone sends sound again");
+    }
+    let _ = app_handle.emit_to("recording_overlay", "mic-quiet", quiet);
+    if crate::bubble::wants_levels() {
+        let _ = app_handle.emit_to(crate::bubble::WINDOW, "mic-quiet", quiet);
+    }
+}
+
 pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
     // Skip emission when the overlay is disabled. The recording_overlay
     // window is created at boot regardless of overlay_style, so without this

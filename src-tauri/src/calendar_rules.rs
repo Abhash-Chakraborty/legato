@@ -863,6 +863,21 @@ pub fn feed_url(input: &str) -> Option<String> {
     ok.then_some(s)
 }
 
+/// Whether an address is a Google calendar's public one
+/// (".../calendar/ical/<id>/public/basic.ics"), which shares only what the
+/// calendar shows the world: often just busy times, even when the secret
+/// address would share names and Meet links.
+pub fn google_public_address(url: &str) -> bool {
+    let Ok(url) = url::Url::parse(url.trim()) else {
+        return false;
+    };
+    url.host_str() == Some("calendar.google.com")
+        && url.path().contains("/ical/")
+        && url
+            .path_segments()
+            .is_some_and(|mut s| s.any(|p| p == "public"))
+}
+
 /// Whether text looks like a calendar file.
 pub fn is_calendar(text: &str) -> bool {
     text.trim_start_matches('\u{feff}')
@@ -1197,6 +1212,20 @@ END:VEVENT\r\nEND:VCALENDAR\r\n";
             meeting_link(&["Join: https://us02web.zoom.us/j/88?pwd=x."]).as_deref(),
             Some("https://us02web.zoom.us/j/88?pwd=x")
         );
+    }
+
+    #[test]
+    fn google_public_addresses() {
+        assert!(google_public_address(
+            "https://calendar.google.com/calendar/ical/team%40example.com/public/basic.ics"
+        ));
+        assert!(!google_public_address(
+            "https://calendar.google.com/calendar/ical/me%40gmail.com/private-0123abcd/basic.ics"
+        ));
+        assert!(!google_public_address(
+            "https://outlook.office365.com/owa/calendar/public/x.ics"
+        ));
+        assert!(!google_public_address("not an address"));
     }
 
     #[test]

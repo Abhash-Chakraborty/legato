@@ -1424,6 +1424,11 @@ pub fn start(app: &AppHandle, options: StartNotes) -> Result<Note> {
             started_at,
         },
     )?;
+    if let Some(link) = on_calendar.as_ref().and_then(|m| m.link.as_deref()) {
+        if let Err(e) = store::set_link(&m.conn()?, note.id, link) {
+            warn!("Couldn't keep the meeting's link: {e}");
+        }
+    }
     // Who was invited, for the summary to name; you aren't among them.
     let me = get_settings(app).your_name;
     let invited = on_calendar.map(|m| {
@@ -1819,6 +1824,7 @@ fn spawn_call_people(app: &AppHandle, note_id: i64, shared: Arc<Shared>) {
                     continue;
                 }
                 last = Some(Instant::now());
+                take_meet_link_and_name(&m, note_id);
                 let me = get_settings(&app).your_name;
                 let found: Vec<String> = crate::call_people::in_meet()
                     .into_iter()
@@ -1863,6 +1869,45 @@ fn spawn_call_people(app: &AppHandle, note_id: i64, shared: Arc<Shared>) {
                 }
             }
         });
+}
+
+/// When the calendar gave the note no link (a calendar that shares only
+/// busy times, or a call that wasn't on it), the Meet window's title gives
+/// the meeting code; when it shows the meeting's name, that names a note
+/// still under its default title.
+fn take_meet_link_and_name(m: &NotesManager, note_id: i64) {
+    let Ok(Some(note)) = m.get(note_id) else {
+        return;
+    };
+    let call = crate::call_people::meet_call();
+    let Ok(conn) = m.conn() else {
+        return;
+    };
+    let mut changed = false;
+    if let Some(link) = call.link.filter(|_| note.link.is_none()) {
+        match store::set_link(&conn, note_id, &link) {
+            Ok(()) => {
+                info!("Took the meeting's link from the Meet window");
+                changed = true;
+            }
+            Err(e) => warn!("Couldn't keep the meeting's link: {e}"),
+        }
+    }
+    if let Some(name) = call
+        .name
+        .filter(|_| notes_rules::is_default_title(&note.title))
+    {
+        match store::rename(&conn, note_id, &name) {
+            Ok(()) => {
+                info!("Named the note from the Meet window");
+                changed = true;
+            }
+            Err(e) => warn!("Couldn't name the note from the Meet window: {e}"),
+        }
+    }
+    if changed {
+        m.changed();
+    }
 }
 
 struct Track {

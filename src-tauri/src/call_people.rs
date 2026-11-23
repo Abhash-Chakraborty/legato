@@ -20,6 +20,24 @@ pub fn in_meet() -> Vec<String> {
     Vec::new()
 }
 
+/// The link and name the Meet windows' titles show, the first that has a
+/// link (or else a name) winning.
+pub fn meet_call() -> crate::calls_rules::MeetTitle {
+    #[cfg(windows)]
+    {
+        let found: Vec<_> = win::meet_window_titles()
+            .iter()
+            .filter_map(|t| crate::calls_rules::meet_title(t))
+            .collect();
+        crate::calls_rules::MeetTitle {
+            link: found.iter().find_map(|m| m.link.clone()),
+            name: found.iter().find_map(|m| m.name.clone()),
+        }
+    }
+    #[cfg(not(windows))]
+    crate::calls_rules::MeetTitle::default()
+}
+
 #[cfg(windows)]
 mod win {
     use super::MAX_ELEMENTS;
@@ -50,6 +68,33 @@ mod win {
             found.push(hwnd);
         }
         BOOL(1)
+    }
+
+    unsafe extern "system" fn visit_titles(hwnd: HWND, data: LPARAM) -> BOOL {
+        let found = &mut *(data.0 as *mut Vec<String>);
+        if !IsWindowVisible(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        let mut buf = [0u16; 512];
+        let len = GetWindowTextW(hwnd, &mut buf);
+        let title = String::from_utf16_lossy(&buf[..len.max(0) as usize]);
+        if calls_rules::is_meet_title(&title) {
+            found.push(title);
+        }
+        BOOL(1)
+    }
+
+    /// The titles of the visible Meet windows.
+    pub fn meet_window_titles() -> Vec<String> {
+        let mut titles: Vec<String> = Vec::new();
+        // SAFETY: `titles` outlives the enumeration, which is synchronous.
+        unsafe {
+            let _ = EnumWindows(
+                Some(visit_titles),
+                LPARAM(&mut titles as *mut Vec<String> as isize),
+            );
+        }
+        titles
     }
 
     /// The names of the elements `within` finds, in tree order.

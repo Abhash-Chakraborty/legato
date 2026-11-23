@@ -63,6 +63,9 @@ impl CaptureVad {
 
 /// Receives spectrum levels for the recording overlay.
 pub type LevelCallback = Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>;
+/// Told true when the microphone has sent no sound at all for a while, and
+/// false when sound comes after that.
+pub type QuietCallback = Arc<dyn Fn(bool) + Send + Sync + 'static>;
 /// Receives each 16 kHz mono frame that passes the recording's VAD policy, in
 /// order. Used to feed live streaming transcription as audio arrives.
 pub type AudioFrameCallback = Arc<dyn Fn(&[f32]) + Send + Sync + 'static>;
@@ -88,6 +91,7 @@ pub struct CaptureSink {
     /// counts; readiness is not speech.
     ready: Option<mpsc::Sender<()>>,
     samples: Vec<f32>,
+    quiet: Option<(crate::mic_rules::QuietWatch, QuietCallback)>,
     #[cfg(debug_assertions)]
     debug_feed: Option<DebugFeed>,
 }
@@ -163,9 +167,16 @@ impl CaptureSink {
             on_audio,
             ready: Some(ready),
             samples: Vec::new(),
+            quiet: None,
             #[cfg(debug_assertions)]
             debug_feed: DebugFeed::from_env(),
         }
+    }
+
+    /// Watches for a microphone that sends no sound at all.
+    pub fn with_quiet(mut self, on_quiet: QuietCallback) -> Self {
+        self.quiet = Some((crate::mic_rules::QuietWatch::default(), on_quiet));
+        self
     }
 
     /// The detector, from a sink that never recorded (its start failed).
@@ -220,6 +231,11 @@ impl Sink for CaptureSink {
 
         // Mono by construction: the recorder mixes down or picks one channel.
         let real = &chunk.samples[..chunk.valid_frames];
+        if let Some((watch, on_quiet)) = self.quiet.as_mut() {
+            if let Some(quiet) = watch.feed(real) {
+                on_quiet(quiet);
+            }
+        }
         if let Some(levels) = self.visualizer.feed(real) {
             (self.on_levels)(levels);
         }

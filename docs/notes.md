@@ -78,6 +78,8 @@ With Remember voices on, naming a speaker keeps an 8-second clip of their voice.
 
 In Google Meet, Legato also reads the names Meet shows in the call window while the note records. Only names are read. They join the note's people, so the summary can name them and naming a voice offers them.
 
+Under the title, a meeting's note shows its link, such as meet.google.com/abc-defg-hij; select it to open the meeting again. The link comes from the calendar, or from the Meet window when the calendar didn't share one.
+
 ### Who was there
 
 Above the summary, a note lists its people in up to three groups:

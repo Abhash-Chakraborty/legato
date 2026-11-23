@@ -479,6 +479,9 @@ pub static MIGRATIONS: &[M] = &[
          );
          CREATE INDEX note_shot_note ON note_shot (note_id, at_ms);",
     ),
+    // Notes: the meeting's link, from the calendar or from the Meet window
+    // the call ran in; NULL when neither had one.
+    M::up("ALTER TABLE note ADD COLUMN link TEXT;"),
 ];
 
 /// The schema version that added the columns and tables `backfill` fills in.

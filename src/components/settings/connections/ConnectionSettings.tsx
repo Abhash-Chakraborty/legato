@@ -175,7 +175,9 @@ export const CalendarsCard: React.FC = () => {
               </div>
               {f.busy_only && !f.error && (
                 <p className="mt-1 text-[12.5px] leading-snug text-warn">
-                  {t("settings.connections.calendars.busyOnly")}
+                  {f.public_address
+                    ? t("settings.connections.calendars.busyOnlyPublic")
+                    : t("settings.connections.calendars.busyOnly")}
                 </p>
               )}
             </div>

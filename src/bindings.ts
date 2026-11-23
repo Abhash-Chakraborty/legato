@@ -3434,7 +3434,13 @@ seen?: string[] | null;
 /**
  * The folder the note is in, by name.
  */
-folder?: string | null; 
+folder?: string | null;
+/**
+ * The meeting's link, such as "https://meet.google.com/abc-defg-hij":
+ * from the calendar, or read from the Meet window when the calendar
+ * shares no link.
+ */
+link?: string | null; 
 /**
  * Corrections to the transcript will update the summary shortly.
  */
@@ -3959,7 +3965,12 @@ upcoming: number;
  * Every meeting it has is only "Busy": the calendar is shared without
  * its details, so there are no names or links to read.
  */
-busy_only: boolean }
+busy_only: boolean; 
+/**
+ * It's a Google calendar's public address, which shares only what the
+ * world may see; the secret address shares names and links.
+ */
+public_address: boolean }
 export type RemovedCalendar = { name: string; url: string }
 export type CalendarChanged = null
 export type Meeting = { uid: string; title: string; 

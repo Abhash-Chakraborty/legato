@@ -41,6 +41,9 @@ pub struct CalendarStatus {
     /// Every meeting it has is only "Busy": the calendar is shared without
     /// its details, so there are no names or links to read.
     pub busy_only: bool,
+    /// It's a Google calendar's public address, which shares only what the
+    /// world may see; the secret address shares names and links.
+    pub public_address: bool,
 }
 
 /// A removed calendar, for Undo.
@@ -306,6 +309,11 @@ pub fn statuses(app: &AppHandle) -> Vec<CalendarStatus> {
                 busy_only: state.is_some_and(|s| {
                     !s.meetings.is_empty() && s.meetings.iter().all(|m| m.busy_only)
                 }),
+                public_address: crate::secrets::read_secret(&secret_name(&f.id))
+                    .ok()
+                    .flatten()
+                    .and_then(|u| rules::feed_url(&u))
+                    .is_some_and(|u| rules::google_public_address(&u)),
                 synced_at: state.and_then(|s| s.synced_at),
                 error: state.and_then(|s| s.error.clone()),
                 id: f.id,

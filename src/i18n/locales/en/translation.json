@@ -1332,6 +1332,7 @@
         "status_other": "Synced {{when}} · {{count}} meetings this week",
         "waiting": "Waiting for the first fetch",
         "busyOnly": "This address shares only when you're busy, so Legato can't see meeting names or links. In Outlook, publish the calendar with Can view all details; in Google Calendar, use the Secret address in iCal format. Then add that address here and remove this one.",
+        "busyOnlyPublic": "This is the calendar's public address, which shares only when you're busy, so Legato can't see meeting names or links. In Google Calendar, open this calendar's settings, copy Secret address in iCal format, add it here and remove this one. If there's no secret address, your organization has turned it off; Legato then takes the link from the Meet window during the call.",
         "remove": "Remove {{name}}",
         "removed": "Removed {{name}}",
         "added_one": "Added {{name}} · {{count}} meeting this week",
@@ -1564,6 +1565,8 @@
     "transcribing": "Transcribing...",
     "processing": "Processing...",
     "loadingModel": "Loading model...",
+    "micQuiet": "No sound. Muted?",
+    "micQuietHelp": "Legato hears nothing at all from the microphone. Check that it isn't muted, or pick another one in Settings › Audio.",
     "stage": {
       "fixing": "Fixing words...",
       "polishing": "Cleaning up...",
@@ -3238,6 +3241,7 @@
       "latest": "Jump to latest"
     },
     "detail": {
+      "openMeeting": "Open the meeting",
       "titleLabel": "Title",
       "rename": "Rename",
       "nameWithAi": "Name with AI",

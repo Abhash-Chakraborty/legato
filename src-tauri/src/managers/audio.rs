@@ -1,5 +1,5 @@
 use crate::audio_toolkit::{
-    audio::{AudioFrameCallback, LevelCallback},
+    audio::{AudioFrameCallback, LevelCallback, QuietCallback},
     vad::{
         frames_for_duration_ms, EarshotVad, SmoothedVad, VAD_OFFLINE_HANGOVER_MS, VAD_ONSET_MS,
         VAD_PREFILL_MS, VAD_STREAMING_HANGOVER_MS,
@@ -320,6 +320,8 @@ pub struct AudioRecordingManager {
     selected_channel: Arc<Mutex<Option<u16>>>,
     /// Spectrum levels for the overlay.
     on_levels: LevelCallback,
+    /// A microphone sending no sound at all, for the bar to say so.
+    on_quiet: QuietCallback,
     /// VAD-passed frames for live streaming, via a shared `StreamRouter`
     /// (captured directly, not via Tauri state — see its docs).
     on_audio: AudioFrameCallback,
@@ -366,6 +368,10 @@ impl AudioRecordingManager {
             Arc::new(move |levels| utils::emit_levels(&app_handle, &levels))
         };
         let on_audio: AudioFrameCallback = Arc::new(move |frame| stream_router.feed(frame));
+        let on_quiet: QuietCallback = {
+            let app_handle = app.clone();
+            Arc::new(move |quiet| crate::overlay::emit_mic_quiet(&app_handle, quiet))
+        };
 
         let manager = Self {
             state: Arc::new(Mutex::new(RecordingState::Idle)),
@@ -376,6 +382,7 @@ impl AudioRecordingManager {
             vad: Arc::new(Mutex::new(VadSlot::Unloaded)),
             selected_channel: Arc::new(Mutex::new(settings.selected_channel)),
             on_levels,
+            on_quiet,
             on_audio,
             is_open: Arc::new(Mutex::new(false)),
             is_recording: Arc::new(Mutex::new(false)),
@@ -889,7 +896,8 @@ impl AudioRecordingManager {
                 Arc::clone(&self.on_levels),
                 Arc::clone(&self.on_audio),
                 ready_tx,
-            );
+            )
+            .with_quiet(Arc::clone(&self.on_quiet));
 
             let recorder = self.recorder.lock().unwrap();
             let Some(microphone) = recorder.as_ref() else {

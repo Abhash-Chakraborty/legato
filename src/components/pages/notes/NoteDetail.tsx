@@ -16,8 +16,10 @@ import {
   Plus,
   Tag,
   Trash2,
+  Video,
   X,
 } from "@/icons";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands, type Note } from "@/bindings";
 import { ActionMenu } from "../../ui/ActionMenu";
 import { AppIcon } from "../home/AppIcon";
@@ -487,6 +489,22 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
               </span>
             </>
           )}
+          {note.link && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (note.link) void openUrl(note.link);
+                }}
+                title={t("notes.detail.openMeeting")}
+                className="inline-flex items-center gap-1 rounded-[var(--r-xs)] text-text-2 underline-offset-2 hover:underline"
+              >
+                <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                {meetingLinkLabel(note.link)}
+              </button>
+            </>
+          )}
           <span aria-hidden="true">·</span>
           <span>
             {note.kind === "meeting"
@@ -590,3 +608,13 @@ export const NoteDetail: React.FC<NoteDetailProps> = ({
     </div>
   );
 };
+
+/** "meet.google.com/abc-defg-hij": the host and path, never the query. */
+function meetingLinkLabel(link: string): string {
+  try {
+    const url = new URL(link);
+    return `${url.host}${url.pathname === "/" ? "" : url.pathname}`;
+  } catch {
+    return link;
+  }
+}

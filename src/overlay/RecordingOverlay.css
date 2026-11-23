@@ -45,6 +45,7 @@
   --s-faint: var(--light-s-faint);
   --s-border: var(--light-s-border);
   --s-hair: var(--light-s-hair);
+  --s-warn: #b45309;
 
   /* Card geometry — single source of truth for the visible overlay sizes. The
      native overlay window (overlay.rs) is sized from these: it must be at least
@@ -72,6 +73,7 @@
     --s-faint: var(--dark-s-faint);
     --s-border: var(--dark-s-border);
     --s-hair: var(--dark-s-hair);
+    --s-warn: #fbbf24;
   }
 }
 
@@ -88,6 +90,7 @@
   --s-faint: var(--light-s-faint);
   --s-border: var(--light-s-border);
   --s-hair: var(--light-s-hair);
+  --s-warn: #b45309;
 }
 
 :root[data-theme="dark"] {
@@ -96,6 +99,7 @@
   --s-faint: var(--dark-s-faint);
   --s-border: var(--dark-s-border);
   --s-hair: var(--dark-s-hair);
+  --s-warn: #fbbf24;
 }
 
 /* ============================================================
@@ -619,6 +623,15 @@
 /* Waveform — reactive only after the first microphone callback. While arming,
    a muted travelling pulse acknowledges the shortcut without pretending that
    audio levels are already being received. */
+/* In the waveform's place when the microphone sends no sound at all. */
+.squiet {
+  padding-right: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--s-warn);
+}
+
 .swave {
   display: flex;
   align-items: center;
