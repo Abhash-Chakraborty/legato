@@ -948,6 +948,13 @@ pub fn summary_error_passes(code: &str) -> bool {
     matches!(code, "unreachable" | "slow" | "rate_limited")
 }
 
+/// Whether a summary that failed with `code` is worth trying again once
+/// your AI answers again: a rejected key, a model it didn't have, no AI
+/// set up, or a failed answer. Not one whose transcript was too short.
+pub fn summary_error_needs_ai(code: &str) -> bool {
+    matches!(code, "rejected" | "not_found" | "none" | "failed")
+}
+
 /// How long to wait before writing a summary again that failed because
 /// the provider couldn't be reached, answered too slowly or was rate
 /// limiting, by attempt (1 for the first retry). After the last, the note
@@ -2633,6 +2640,10 @@ mod tests {
         assert!(summary_error_passes("rate_limited"));
         assert!(!summary_error_passes("rejected"));
         assert!(!summary_error_passes("short"));
+        assert!(summary_error_needs_ai("rejected"));
+        assert!(summary_error_needs_ai("none"));
+        assert!(!summary_error_needs_ai("short"));
+        assert!(!summary_error_needs_ai("unreachable"));
     }
 
     const FRAME: usize = 512;

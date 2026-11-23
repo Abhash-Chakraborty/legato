@@ -262,11 +262,14 @@ pub fn notify(app: &AppHandle) {
 /// changes what they show.
 fn report(app: &AppHandle, config: &AiConfig, kind: AiStatusKind) {
     let print = fingerprint(&config.provider, &config.model);
+    let mut works_again = false;
     let changed = match LIVE.lock() {
         Ok(mut live) => {
             let changed = live
                 .as_ref()
                 .is_none_or(|l| l.fingerprint != print || l.kind != kind);
+            works_again = kind == AiStatusKind::Ok
+                && live.as_ref().is_none_or(|l| l.kind != AiStatusKind::Ok);
             *live = Some(Live {
                 fingerprint: print,
                 kind,
@@ -278,6 +281,9 @@ fn report(app: &AppHandle, config: &AiConfig, kind: AiStatusKind) {
     };
     if changed {
         notify(app);
+    }
+    if works_again {
+        crate::notes::retry_when_ai_works(app);
     }
 }
 

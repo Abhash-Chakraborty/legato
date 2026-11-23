@@ -2819,6 +2819,53 @@ static SUMMARY_RETRIES: Mutex<Vec<(i64, u32)>> = Mutex::new(Vec::new());
 /// How far back a failed summary is tried again when Legato starts.
 const RETRY_SUMMARIES_FOR: Duration = Duration::from_secs(2 * 24 * 3600);
 
+/// Notes already tried again after your AI started answering, so a key that
+/// works for dictation but fails for a summary doesn't loop.
+static TRIED_WHEN_AI_WORKS: Mutex<Vec<i64>> = Mutex::new(Vec::new());
+
+/// Your AI answered after failing (a new key, another model): recent notes
+/// whose summary failed for that reason are written again, one at a time.
+pub fn retry_when_ai_works(app: &AppHandle) {
+    let since = chrono::Utc::now().timestamp() - RETRY_SUMMARIES_FOR.as_secs() as i64;
+    let Ok(notes) = manager(app).list() else {
+        return;
+    };
+    let due: Vec<i64> = {
+        let mut tried = lock(&TRIED_WHEN_AI_WORKS);
+        let due: Vec<i64> = notes
+            .iter()
+            .filter(|n| {
+                n.started_at >= since
+                    && n.status == NoteStatus::Ready
+                    && n.summary.trim().is_empty()
+                    && n.lines > 0
+                    && n.summary_error
+                        .as_deref()
+                        .is_some_and(notes_rules::summary_error_needs_ai)
+                    && !tried.contains(&n.id)
+            })
+            .map(|n| n.id)
+            .collect();
+        tried.extend(&due);
+        due
+    };
+    if due.is_empty() {
+        return;
+    }
+    info!(
+        "Your AI answers again; writing {} failed summaries",
+        due.len()
+    );
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for id in due {
+            if current_note() != Some(id) {
+                summarise(&app, id).await;
+            }
+        }
+    });
+}
+
 /// Writes a summary again a while after the provider couldn't give one,
 /// as when the PC was offline, a few times, further apart each time.
 fn retry_summary_later(app: &AppHandle, note_id: i64) {

@@ -102,6 +102,8 @@ The summary is shaped for a kind of meeting, such as Team meeting, One-on-one, S
 
 If the provider can't be reached, as when the PC is offline, answers too slowly or is rate limiting, Legato tries the summary again after 2, 5, 15 and 30 minutes, and again when it next starts within two days, and the list says Summary failed until one is written. After that, Regenerate tries again.
 
+A summary that failed because your AI wasn't working, such as a key it rejected or a model it didn't have, is written again by itself once your AI answers again: after you save a new key and Test connection, or after your next dictation that uses it. Notes from the last two days get this. Summarise on the note tries again whenever you like, even while the note still shows the old error.
+
 Tick next steps off as they're done. Next steps on the Notes page lists them from every note: Yours, Everyone's and Done. Set your name in Settings › General › Your name so steps meant for you say You.
 
 When you correct the transcript, the summary updates on its own about 20 seconds after your last correction. The next steps, and a title the summary gave, come with it; steps you ticked stay ticked. Update now does it straight away.

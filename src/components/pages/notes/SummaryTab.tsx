@@ -335,6 +335,11 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
   const code =
     note.summary_error ?? (!enabled ? "off" : !hasAi ? "none" : null);
   const issue = code ? problemText(code, status, t) : null;
+  // What your AI needs now, not when the summary failed: a key replaced
+  // since then shouldn't leave the note with nothing to press.
+  const needsSetup =
+    !enabled || !hasAi || describeAi(status, t).action === "fix";
+  const canSummarise = enabled && hasAi && note.lines > 0;
 
   const regenerate = async () => {
     if (regenerating) return;
@@ -666,7 +671,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
                 !["short", "off", "none"].includes(code ?? "")
               ? t("notes.summary.failedWith", { problem: issue.text })
               : issue.text}{" "}
-          {note.lines > 0 && !issue?.fix && (
+          {note.lines > 0 && !(issue?.fix && needsSetup) && (
             <button
               type="button"
               onClick={onShowTranscript}
@@ -698,7 +703,20 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
               {t("notes.summary.copyDocs")}
             </Button>
           )}
-          {issue?.fix ? (
+          {canSummarise && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={summarising}
+              onClick={regenerate}
+            >
+              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+              {hasSummary
+                ? t("notes.summary.regenerate")
+                : t("notes.summary.summarise")}
+            </Button>
+          )}
+          {issue?.fix && needsSetup && (
             <Button
               variant="secondary"
               size="sm"
@@ -706,20 +724,6 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
             >
               {t("notes.summary.openAi")}
             </Button>
-          ) : (
-            note.lines > 0 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={summarising}
-                onClick={regenerate}
-              >
-                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                {hasSummary
-                  ? t("notes.summary.regenerate")
-                  : t("notes.summary.summarise")}
-              </Button>
-            )
           )}
           {hasSummary && enabled && hasAi && (
             <Button
