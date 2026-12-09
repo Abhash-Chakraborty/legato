@@ -1374,7 +1374,10 @@ mod tests {
             .post_process_models
             .insert(provider.id.clone(), "gpt-fixture".into());
         let denied = ai_share(&settings, "pixel");
-        assert!(!denied.providers.is_empty(), "the fixture shares a provider");
+        assert!(
+            !denied.providers.is_empty(),
+            "the fixture shares a provider"
+        );
         assert!(denied.providers.iter().all(|p| p.key.is_none()));
         settings.sync.share_ai_with = vec!["pixel".into()];
         let granted = ai_share(&settings, "pixel");
