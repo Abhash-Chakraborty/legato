@@ -3213,10 +3213,13 @@ clipboard_paused_until?: number | null;
  */
 phone_pill?: boolean; 
 /**
- * Paired phones get the AI keys transforms use, so they can run them
- * while away from this PC. Off, phones forget the keys they hold.
+ * The paired phones (by device ID) you allowed to get the AI keys
+ * transforms use, so they can run them while away from this PC. Empty
+ * until you allow one: a phone not listed forgets any key it holds.
+ * Settings from before kept one switch, on unless turned off, under
+ * `share_ai`; that is no longer read, so each phone is asked again.
  */
-share_ai?: boolean }
+share_ai_with?: string[] }
 /**
  * Everything Settings › Devices shows.
  */

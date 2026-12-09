@@ -26,6 +26,7 @@ import {
 } from "@/bindings";
 import { useSettings } from "../../../hooks/useSettings";
 import { useSyncStore, watchSync } from "../../../stores/syncStore";
+import { useAiStore, watchAi } from "../../../stores/aiStore";
 import { formatRelativeTime } from "../../../utils/dateFormat";
 import { ActionMenu } from "../../ui/ActionMenu";
 import { Button } from "../../ui/Button";
@@ -56,7 +57,7 @@ const DEFAULTS: Required<SyncSettings> = {
   clipboard_never: ["KeePassXC.exe", "Bitwarden.exe", "1Password.exe"],
   clipboard_paused_until: null,
   phone_pill: false,
-  share_ai: true,
+  share_ai_with: [],
 };
 
 /** Settings › Devices, with the defaults filled in, and a setter for one
@@ -102,6 +103,12 @@ const PairDialog: React.FC<{ open: boolean; onClose: () => void }> = ({
 }) => {
   const { t } = useTranslation();
   const state = useSyncStore((s) => s.state);
+  const { sync, set } = useSyncSettings();
+  const ai = useAiStore((s) => s.status);
+  useEffect(watchAi, []);
+  // A cloud provider with a key that a phone could be given.
+  const hasKeys = !!ai && ai.kind !== "none" && ai.has_key && !ai.local;
+  const [keysAnswer, setKeysAnswer] = useState<"shared" | "kept" | null>(null);
   const [info, setInfo] = useState<PairingInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const known = useRef<string[]>([]);
@@ -123,7 +130,20 @@ const PairDialog: React.FC<{ open: boolean; onClose: () => void }> = ({
   useEffect(() => {
     if (open) start();
     else setInfo(null);
+    setKeysAnswer(null);
   }, [open]);
+
+  const shareKeys = (share: boolean) => {
+    if (paired && share)
+      set("share_ai_with", [
+        ...sync.share_ai_with.filter((d) => d !== paired.device_id),
+        paired.device_id,
+      ]);
+    setKeysAnswer(share ? "shared" : "kept");
+  };
+  const syncing = SYNC_KINDS.filter((k) => sync.kinds.includes(k)).map((k) =>
+    t(`settings.devices.kinds.${k}.title`),
+  );
 
   const close = () => {
     if (!paired) commands.cancelPairing();
@@ -176,6 +196,46 @@ const PairDialog: React.FC<{ open: boolean; onClose: () => void }> = ({
           <p className="max-w-[360px] text-center text-sm text-text-2">
             {t("settings.devices.pair.firstSync")}
           </p>
+          {hasKeys && (
+            <div className="mt-3 grid max-w-[400px] gap-2 rounded-[var(--r-md)] bg-surface-2 p-3 text-sm">
+              {keysAnswer ? (
+                <p role="status" className="text-text-2">
+                  {keysAnswer === "shared"
+                    ? t("settings.devices.pair.keys.shared", {
+                        name: paired.name,
+                      })
+                    : t("settings.devices.pair.keys.kept", {
+                        name: paired.name,
+                      })}
+                </p>
+              ) : (
+                <>
+                  <p className="font-medium">
+                    {t("settings.devices.pair.keys.question", {
+                      name: paired.name,
+                    })}
+                  </p>
+                  <p className="text-[13px] text-text-2">
+                    {t("settings.devices.pair.keys.help", {
+                      provider: ai?.provider_label ?? "",
+                    })}
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => shareKeys(false)}>
+                      {t("settings.devices.pair.keys.keep")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => shareKeys(true)}
+                    >
+                      {t("settings.devices.pair.keys.share")}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       ) : error ? (
         <p className="py-4 text-sm text-danger">{error}</p>
@@ -274,6 +334,22 @@ const PairDialog: React.FC<{ open: boolean; onClose: () => void }> = ({
               )
             )}
             <p className="text-text-3">{t("settings.devices.pair.private")}</p>
+          </div>
+          <div className="grid gap-1 text-[13px] text-text-2">
+            <p className="font-medium text-text">
+              {t("settings.devices.pair.syncs.title")}
+            </p>
+            <p>
+              {syncing.length > 0
+                ? t("settings.devices.pair.syncs.kinds", {
+                    kinds: syncing.join(", "),
+                  })
+                : t("settings.devices.pair.syncs.noKinds")}{" "}
+              {sync.clipboard
+                ? t("settings.devices.pair.syncs.clipboard")
+                : t("settings.devices.pair.syncs.noClipboard")}
+            </p>
+            <p>{t("settings.devices.pair.syncs.keys")}</p>
           </div>
           {!expired && (
             <div
@@ -870,23 +946,37 @@ export const PhonePillRow: React.FC = () => {
   );
 };
 
-/** Whether paired phones get the AI keys transforms use. */
+/** Which paired phones get the AI keys transforms use: none until you
+ *  allow one, each on its own. */
 export const ShareAiRow: React.FC = () => {
   const { t } = useTranslation();
   const { phones } = usePhone();
   const { sync, set, busy } = useSyncSettings();
+  const allowed = sync.share_ai_with;
+  const toggle = (deviceId: string, on: boolean) =>
+    set(
+      "share_ai_with",
+      on
+        ? [...allowed.filter((d) => d !== deviceId), deviceId]
+        : allowed.filter((d) => d !== deviceId),
+    );
   return (
-    <ToggleSwitch
-      checked={sync.share_ai}
-      onChange={(on) => set("share_ai", on)}
-      isUpdating={busy}
-      label={t("settings.devices.shareAi.title")}
-      description={t("settings.devices.shareAi.help", {
-        name: listNames(phones, t),
-      })}
-      descriptionMode="inline"
-      grouped
-    />
+    <>
+      {phones.map((p) => (
+        <ToggleSwitch
+          key={p.peer.device_id}
+          checked={allowed.includes(p.peer.device_id)}
+          onChange={(on) => toggle(p.peer.device_id, on)}
+          isUpdating={busy}
+          label={t("settings.devices.shareAi.title", { name: p.peer.name })}
+          description={t("settings.devices.shareAi.help", {
+            name: p.peer.name,
+          })}
+          descriptionMode="inline"
+          grouped
+        />
+      ))}
+    </>
   );
 };
 

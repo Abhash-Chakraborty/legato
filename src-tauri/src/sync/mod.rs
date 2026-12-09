@@ -570,6 +570,12 @@ impl SyncManager {
     }
 
     pub fn unpair(self: &Arc<Self>, device_id: &str) -> Result<()> {
+        // Paired again later, it's asked again before it gets AI keys.
+        let mut settings = get_settings(&self.app);
+        if settings.sync.share_ai_with.iter().any(|d| d == device_id) {
+            settings.sync.share_ai_with.retain(|d| d != device_id);
+            write_settings(&self.app, settings);
+        }
         self.sessions
             .send(device_id, Command::Bye("unpaired".into()));
         // Even if the goodbye didn't fit in its queue, the session ends.
@@ -622,10 +628,13 @@ impl SyncManager {
                 }
             }
         }
-        if before.sync.share_ai != after.sync.share_ai {
-            // Phones take the keys, or forget them, at once.
-            self.sessions
-                .broadcast(Command::Send(protocol::Message::Ai(ai_share(after))));
+        // A phone allowed or no longer allowed the keys takes them, or
+        // forgets them, at once; one that's away does when it connects.
+        for device_id in consent_changed(&before.sync, &after.sync) {
+            self.sessions.send(
+                &device_id,
+                Command::Send(protocol::Message::Ai(ai_share(after, &device_id))),
+            );
         }
         let config = config(&self.app);
         if config != self.hub.config() {
@@ -926,12 +935,36 @@ impl SyncManager {
     }
 }
 
-/// What the hub reports, turned into app events.
+/// Whether you allowed this phone the AI keys (Settings › Devices). Off for
+/// every phone until you say yes for it.
+fn shares_keys_with(sync: &crate::settings::SyncSettings, device_id: &str) -> bool {
+    sync.share_ai_with.iter().any(|d| d == device_id)
+}
+
+/// The phones whose permission for the AI keys changed between two sets
+/// of settings, each once.
+fn consent_changed(
+    before: &crate::settings::SyncSettings,
+    after: &crate::settings::SyncSettings,
+) -> Vec<String> {
+    let mut changed: Vec<String> = before
+        .share_ai_with
+        .iter()
+        .chain(&after.share_ai_with)
+        .filter(|d| shares_keys_with(before, d) != shares_keys_with(after, d))
+        .cloned()
+        .collect();
+    changed.sort();
+    changed.dedup();
+    changed
+}
+
 /// The AI providers this PC's transforms and Cleanup at Medium run on, for a phone. Keys go only
 /// while Settings › Devices shares them. A provider only this PC can reach
 /// (Ollama, a local address) stays out: its transforms run on the phone
 /// only through this PC.
-fn ai_share(settings: &AppSettings) -> protocol::AiShare {
+fn ai_share(settings: &AppSettings, device_id: &str) -> protocol::AiShare {
+    let keys = shares_keys_with(&settings.sync, device_id);
     use crate::ai::AiConfig;
     use crate::settings::{AiTask, PostProcessApiFormat};
     let mut share = protocol::AiShare::default();
@@ -951,7 +984,7 @@ fn ai_share(settings: &AppSettings) -> protocol::AiShare {
                 }
                 .into(),
                 model: config.model.clone(),
-                key: (settings.sync.share_ai && !key.is_empty()).then(|| key.to_string()),
+                key: (keys && !key.is_empty()).then(|| key.to_string()),
             });
         }
         true
@@ -1121,8 +1154,8 @@ impl hub::Events for AppEvents {
         }))
     }
 
-    fn ai_share(&self, _device_id: &str) -> Option<protocol::AiShare> {
-        Some(ai_share(&get_settings(&self.0)))
+    fn ai_share(&self, device_id: &str) -> Option<protocol::AiShare> {
+        Some(ai_share(&get_settings(&self.0), device_id))
     }
 
     fn transform(
@@ -1288,4 +1321,70 @@ impl Extra for SettingsKinds {
 /// only, as the ids Legato makes are.
 fn safe_clip_name(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::SyncSettings;
+
+    fn sync(allowed: &[&str]) -> SyncSettings {
+        SyncSettings {
+            share_ai_with: allowed.iter().map(|d| d.to_string()).collect(),
+            ..SyncSettings::default()
+        }
+    }
+
+    #[test]
+    fn no_phone_gets_keys_until_it_is_allowed() {
+        assert!(!shares_keys_with(&SyncSettings::default(), "pixel"));
+        assert!(shares_keys_with(&sync(&["pixel"]), "pixel"));
+        assert!(!shares_keys_with(&sync(&["pixel"]), "tablet"));
+        // Settings from before, with the old switch on, share nothing.
+        let old: SyncSettings =
+            serde_json::from_str(r#"{"kinds":["dictionary"],"share_ai":true}"#).unwrap();
+        assert!(old.share_ai_with.is_empty());
+        assert!(!shares_keys_with(&old, "pixel"));
+    }
+
+    #[test]
+    fn only_phones_whose_permission_changed_are_told() {
+        assert_eq!(
+            consent_changed(&sync(&["pixel"]), &sync(&["pixel", "tablet"])),
+            ["tablet"]
+        );
+        assert_eq!(consent_changed(&sync(&["pixel"]), &sync(&[])), ["pixel"]);
+        assert!(consent_changed(&sync(&["pixel"]), &sync(&["pixel"])).is_empty());
+    }
+
+    #[test]
+    fn a_phone_not_allowed_gets_providers_without_keys() {
+        let mut settings = AppSettings::default();
+        let provider = settings
+            .post_process_providers
+            .iter()
+            .find(|p| p.id == "openai")
+            .cloned()
+            .expect("an OpenAI provider in the defaults");
+        settings.post_process_provider_id = provider.id.clone();
+        settings
+            .post_process_api_keys
+            .insert(provider.id.clone(), "sk-synthetic-fixture".into());
+        settings
+            .post_process_models
+            .insert(provider.id.clone(), "gpt-fixture".into());
+        let denied = ai_share(&settings, "pixel");
+        assert!(!denied.providers.is_empty(), "the fixture shares a provider");
+        assert!(denied.providers.iter().all(|p| p.key.is_none()));
+        settings.sync.share_ai_with = vec!["pixel".into()];
+        let granted = ai_share(&settings, "pixel");
+        assert!(granted
+            .providers
+            .iter()
+            .any(|p| p.key.as_deref() == Some("sk-synthetic-fixture")));
+        assert!(ai_share(&settings, "tablet")
+            .providers
+            .iter()
+            .all(|p| p.key.is_none()));
+    }
 }

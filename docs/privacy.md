@@ -49,7 +49,7 @@ A paired phone connects straight to the PC: over Wi-Fi when they share a network
 
 Your Dictionary, snippets, history, notes, Scratchpad, transforms and style tones sync. You can switch each kind off in Settings › Devices › What syncs. Audio recordings, screenshots in notes, speech models, the microphone, shortcuts, the paste method and Legato bar settings never sync.
 
-API keys stay on the PC unless you turn on Share AI keys with your phone. Then they go only over the encrypted link, and the phone keeps them encrypted. See [Legato for Android](android.md) and the [phone sync protocol](phone-sync.md#what-syncs).
+API keys stay on the PC unless you allow a paired phone to have them: when pairing finishes, or with Share AI keys with that phone in Settings › Devices. No phone has them until you do. Then they go only over the encrypted link to that phone, which keeps them encrypted. Turning it off makes the phone forget them; a key on a lost phone is only fully revoked by making a new one with your provider. See [Legato for Android](android.md) and the [phone sync protocol](phone-sync.md#what-syncs).
 
 ## Where your data lives
 

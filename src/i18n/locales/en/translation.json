@@ -1150,7 +1150,23 @@
         "noNetwork": "No network or Bluetooth found. Connect this PC to a network or turn on Bluetooth first.",
         "bluetoothOff": "Turn on Bluetooth on this PC to sync when your phone isn't on the same network.",
         "private": "The phone syncs over the network when it's on the same one as this PC, and over Bluetooth when it's nearby. Everything is encrypted end to end, and nothing goes through a server.",
-        "waiting": "Waiting for your phone…"
+        "waiting": "Waiting for your phone…",
+        "syncs": {
+          "title": "What pairing shares",
+          "kinds": "Both devices keep a copy of: {{kinds}}.",
+          "noKinds": "Nothing syncs yet; turn kinds on under What syncs.",
+          "clipboard": "Text and images you copy go between them, except from password managers and apps you list under Never share.",
+          "noClipboard": "The clipboard stays on each device.",
+          "keys": "AI keys stay on this PC. After pairing you choose whether this phone gets them. You can change any of this in Settings › Devices."
+        },
+        "keys": {
+          "question": "Share your AI keys with {{name}}?",
+          "help": "Then it can run your transforms with {{provider}} while it's away from this PC. Keys go over the encrypted link and stay encrypted on the phone. If the phone is lost, make a new key with your provider.",
+          "keep": "Keep keys on this PC",
+          "share": "Share AI keys",
+          "shared": "{{name}} gets your AI keys. Turn it off any time in Settings › Devices.",
+          "kept": "Your AI keys stay on this PC. You can share them later in Settings › Devices."
+        }
       },
       "pairCard": {
         "title": "Pair a phone or tablet",
@@ -1273,8 +1289,8 @@
         "placeholder": "App file name, like Signal.exe"
       },
       "shareAi": {
-        "title": "Share AI keys with your phone",
-        "help": "So {{name}} can run your transforms away from this PC. Keys go only over the encrypted link to a paired phone, which keeps them encrypted and never shows them. Off, it forgets them."
+        "title": "Share AI keys with {{name}}",
+        "help": "So {{name}} can run your transforms away from this PC. Off until you turn it on. Keys go only over the encrypted link to this phone, which keeps them encrypted and never shows them. Turned off, it forgets them; a key on a lost phone is only fully revoked by making a new one with your provider."
       },
       "pill": {
         "title": "Show From phone on the Legato bar",

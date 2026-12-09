@@ -24,6 +24,8 @@ Pairing is optional. Without it, the phone writes up what you say with its own m
 
 Your Dictionary, snippets, history, notes and Scratchpad come over at once. From then on, changes go both ways whenever the two can reach each other: over Wi-Fi when the phone is on the PC's network, and over Bluetooth when it's nearby but not on the same network. There's no account and no server in between, and each side checks the other's certificate. [Phone sync protocol](phone-sync.md) has the details.
 
+Before you pair, the PC's pairing dialog says what will be shared: the kinds of data under What syncs and the clipboard. AI keys aren't shared by pairing. When pairing finishes, the PC asks whether this phone should get them, and Keep keys on this PC is the first choice.
+
 Only pair with a code your own PC shows. Pairing with a new PC replaces the old one.
 
 ## Dictate in any app
@@ -85,7 +87,7 @@ Transforms rewrite text with the AI provider you set up on your PC.
 
 A transform is told what kind of app you're typing in, and its result is written the way that app shows formatting: `*bold*` in WhatsApp, `**bold**` in Telegram, Markdown in Mattermost and Discord, plain text in an email. When the transform runs on the PC, it knows only the kind of app, so a chat gets plain text.
 
-Without a shared key, transforms run on the PC while the phone is connected, and the PC's AI key stays there. Turn on Share AI keys with your phone on the PC (Settings › Devices) and the phone sends transforms straight to your AI provider, connected or not, and asks the PC only if that fails. The phone keeps the key sealed in its secure hardware, and with it, what the phone writes up with its own model gets the same AI cleanup as on your PC. Settings › Transforms › Where they run says which applies. See [Transforms, Ask and your AI provider](transforms.md).
+Without a shared key, transforms run on the PC while the phone is connected, and the PC's AI key stays there. Allow it on the PC, either when pairing finishes or with Share AI keys with your phone's name in Settings › Devices, and the phone sends transforms straight to your AI provider, connected or not, and asks the PC only if that fails. The phone keeps the key sealed in its secure hardware, and with it, what the phone writes up with its own model gets the same AI cleanup as on your PC. Settings › Transforms › Where they run says which applies. See [Transforms, Ask and your AI provider](transforms.md).
 
 ## Shared clipboard
 
