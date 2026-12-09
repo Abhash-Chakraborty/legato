@@ -60,6 +60,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,10 +119,14 @@ fun WordsScreen() {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = { LargeTopAppBar(title = { Text(if (tab == 0) "Dictionary" else "Snippets") }, scrollBehavior = scrollBehavior) },
         floatingActionButton = {
+            val addLabel = if (tab == 0) "Add word" else "Add snippet"
             ExtendedFloatingActionButton(
                 onClick = { if (tab == 0) AddWordSheet.open("") else newSnippet = true },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(if (tab == 0) "Add word" else "Add snippet") },
+                text = { Text(addLabel) },
+                // The button itself carries the name, so TalkBack and UI
+                // Automator read it, not only the text inside.
+                modifier = Modifier.semantics { contentDescription = addLabel },
             )
         },
     ) { padding ->

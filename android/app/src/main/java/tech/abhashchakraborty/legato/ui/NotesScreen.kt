@@ -52,6 +52,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -198,9 +200,15 @@ fun NotesScreen(onOpen: (Long) -> Unit) {
         topBar = { LargeTopAppBar(title = { Text("Notes") }, scrollBehavior = scrollBehavior) },
         floatingActionButton = {
             val writing = memo.writing
+            val recordLabel = when {
+                writing != null -> writing
+                memo.recording -> "Stop recording"
+                else -> "Record a memo"
+            }
             ExtendedFloatingActionButton(
                 onClick = { record() },
                 expanded = true,
+                modifier = Modifier.semantics { contentDescription = recordLabel },
                 icon = {
                     when {
                         writing != null -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimaryContainer)

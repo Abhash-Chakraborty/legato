@@ -75,6 +75,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -149,6 +151,7 @@ fun ScratchpadScreen(onOpen: (Long) -> Unit) {
                 onClick = { onOpen(-1L) },
                 icon = { Icon(Icons.Default.Edit, contentDescription = null) },
                 text = { Text("New note") },
+                modifier = Modifier.semantics { contentDescription = "New note" },
             )
         },
     ) { padding ->
