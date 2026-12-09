@@ -1,0 +1,29 @@
+[package]
+name = "legato-gpui-spike"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "MIT"
+description = "Standalone GPUI spike for Legato on Windows, with synthetic data only"
+
+# Its own workspace, so this crate never joins the app's build.
+[workspace]
+
+[dependencies]
+# One GPUI family, all from the standalone repo at the revision Zed pins (see README.md).
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "72729192efec27c9f1072f5fba3c272dc38ee2fa", default-features = false }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "72729192efec27c9f1072f5fba3c272dc38ee2fa", default-features = false }
+
+# Patches are not inherited from a git dependency, so the ones the GPUI workspace
+# applies at this revision are repeated here to resolve the same sources it does.
+[patch.crates-io]
+async-process = { git = "https://github.com/zed-industries/async-process.git", rev = "0b6d6713570af61806e1e5cb40e0f757cb93fd9d" }
+windows-capture = { git = "https://github.com/zed-industries/windows-capture.git", rev = "f0d6c1b6691db75461b732f6d5ff56eed002eeb9" }
+calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
+khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }
+
+# Matches GPUI's own release profile, so size and speed figures compare with upstream's.
+[profile.release]
+lto = "thin"
+codegen-units = 1

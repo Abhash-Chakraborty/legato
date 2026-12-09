@@ -1,0 +1,106 @@
+name: gpui-spike
+
+# Builds the standalone GPUI spike in spike/gpui for Windows x64 and Arm64.
+# It never touches the app's build and uses no secrets.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [gpui-spike]
+    paths:
+      - "spike/gpui/**"
+      - ".github/workflows/gpui-spike.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gpui-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            rustup_init: https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe
+          - arch: arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            rustup_init: https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: spike/gpui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install rustup if the runner lacks it
+        env:
+          RUSTUP_INIT_URL: ${{ matrix.rustup_init }}
+        run: |
+          if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest -Uri $env:RUSTUP_INIT_URL -OutFile "$env:RUNNER_TEMP\rustup-init.exe"
+            & "$env:RUNNER_TEMP\rustup-init.exe" -y --default-toolchain none --profile minimal
+            "$env:USERPROFILE\.cargo\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
+
+      - name: Install the pinned toolchain
+        run: |
+          rustup show active-toolchain
+          rustup toolchain install
+          rustc -vV
+          cargo -V
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: spike/gpui
+          key: ${{ matrix.target }}
+
+      - name: Build (release)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo build --release --locked --target $env:TARGET
+
+      - name: Record binary size
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $exe = Get-Item "target\$env:TARGET\release\legato-gpui-spike.exe"
+          $bytes = $exe.Length
+          $mib = [math]::Round($bytes / 1MB, 2)
+          $toolchain = (rustc -V)
+          @(
+            "### legato-gpui-spike ($env:ARCH)",
+            "",
+            "| Target | Size | Bytes | Toolchain |",
+            "| --- | --- | --- | --- |",
+            "| ``$env:TARGET`` | $mib MiB | $bytes | $toolchain |"
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Smoke test the arguments
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $exe = "target\$env:TARGET\release\legato-gpui-spike.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--help" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "--help exited with $($p.ExitCode)" }
+          $p = Start-Process -FilePath $exe -ArgumentList "--profile-dir", "$env:RUNNER_TEMP\io.github.abhash-chakraborty.legato" -Wait -PassThru
+          if ($p.ExitCode -ne 2) { throw "the real app's folder was not refused (exit $($p.ExitCode))" }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: legato-gpui-spike-${{ matrix.arch }}
+          path: spike/gpui/target/${{ matrix.target }}/release/legato-gpui-spike.exe
+          if-no-files-found: error
+          retention-days: 14
