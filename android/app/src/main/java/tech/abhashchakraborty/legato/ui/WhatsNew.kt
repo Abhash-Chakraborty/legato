@@ -39,6 +39,9 @@ val RELEASE_NOTES: Map<String, List<String>> = linkedMapOf(
         "Settings › About › What's new shows this list whenever you want it.",
         "Problems are said in plain words instead of the error the app got.",
         "Home says Connected next to your PC until something has synced, instead of \"synced just now\".",
+        "Your PC's AI keys reach this phone only if you allow it on the PC, which asks when you pair. A phone that had them from before forgets them until you do.",
+        "A big batch of changes, such as a few hundred Dictionary words, reaches your other devices in one go instead of stopping partway.",
+        "TalkBack and other screen readers name the Add word, Add snippet, New note and Record buttons.",
     ),
     "0.4.1" to listOf(
         "Installing an update no longer turns off the Legato bubble in Accessibility, and no longer stops at a Settings page first on Xiaomi devices.",
