@@ -241,9 +241,14 @@ pub fn changes_since(
     let mut upto = after;
     let mut bytes = 0;
     let mut more = false;
-    for row in rows {
+    // `limit` counts rows looked at, not items sent: the extra row the query
+    // asks for says there's more even when every row before it was left
+    // out (the asker's own changes, kinds it didn't ask for). Counting items
+    // let that extra row be read and skipped, and the page then claimed
+    // there was nothing more while rows were still waiting.
+    for (index, row) in rows.enumerate() {
         let (kind, key, body, changed_at, origin, seq) = row?;
-        if items.len() >= limit || (bytes >= BATCH_BYTES && !items.is_empty()) {
+        if index >= limit || (bytes >= BATCH_BYTES && !items.is_empty()) {
             more = true;
             break;
         }
@@ -848,6 +853,49 @@ mod tests {
         let (first, upto, more) =
             changes_since(&conn, 0, &["dictionary".into(), "snippets".into()], "", 2).unwrap();
         assert_eq!((first.len(), upto, more), (2, 2, true));
+    }
+
+    #[test]
+    fn a_page_of_left_out_rows_still_says_there_is_more() {
+        let mut conn = db();
+        // Ten rows the asker sent itself, then three of the PC's.
+        for i in 0..10 {
+            adopt(
+                &conn,
+                &change(&format!("phone-{i}"), Some(json!(i)), 5, "phone"),
+            )
+            .unwrap();
+        }
+        let ours: Vec<Item> = (0..3)
+            .map(|i| item(&format!("pc-{i}"), json!(100 + i)))
+            .collect();
+        let mut all: Vec<Item> = (0..10)
+            .map(|i| item(&format!("phone-{i}"), json!(i)))
+            .collect();
+        all.extend(ours);
+        refresh(&mut conn, "dictionary", &all, true, &[], "pc", 6).unwrap();
+
+        // Pages of four: the first two hold only the asker's rows, so they
+        // carry nothing, yet must not end the pull.
+        let mut after = 0;
+        let mut got = Vec::new();
+        let mut pages = 0;
+        loop {
+            let (items, upto, more) = changes_since(&conn, after, &kinds(), "phone", 4).unwrap();
+            pages += 1;
+            assert!(upto >= after);
+            got.extend(items.into_iter().map(|c| c.key));
+            after = upto;
+            if !more {
+                break;
+            }
+            assert!(pages < 10, "the pull never ended");
+        }
+        got.sort();
+        assert_eq!(got, ["pc-0", "pc-1", "pc-2"]);
+        // The first page alone: nothing to send, but more to come.
+        let (items, upto, more) = changes_since(&conn, 0, &kinds(), "phone", 4).unwrap();
+        assert_eq!((items.len(), upto, more), (0, 4, true));
     }
 
     #[test]

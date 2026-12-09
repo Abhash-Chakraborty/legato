@@ -858,3 +858,119 @@ fn only_the_newest_image_stays_in_memory() {
     assert_eq!(images, ["second screenshot"]);
     assert_eq!(clips.len(), 3);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_phones_converge_after_bulk_edits_and_an_offline_delete() {
+    let (pc, _stop_pc) = start_pc().await;
+    let alpha = phone("Audit Alpha");
+    let beta = phone("Audit Beta");
+    for index in 0..300 {
+        alpha.add_word(&format!("Alpha Éclair {index:03}")).unwrap();
+        beta.add_word(&format!("Beta Ωmega {index:03}")).unwrap();
+    }
+    alpha.refresh().unwrap();
+    beta.refresh().unwrap();
+
+    let connect = |client: Arc<Phone>, secret: Option<String>| {
+        let addr = pc.addr.clone();
+        let fingerprint = pc.identity.fingerprint();
+        let (stop_sender, stop) = watch::channel(false);
+        let task = tokio::spawn(async move {
+            link::connect(
+                &[addr],
+                &fingerprint,
+                &client.identity,
+                secret,
+                None,
+                client.clone(),
+                Sessions::default(),
+                stop,
+            )
+            .await
+        });
+        (stop_sender, task)
+    };
+
+    let (stop_alpha, alpha_task) = connect(alpha.clone(), Some(pc.hub.open_pairing()));
+    until("the first phone's 300 edits", || {
+        words(&Connection::open(&pc.db).unwrap()).len() == 301
+    })
+    .await;
+    let (stop_beta, beta_task) = connect(beta.clone(), Some(pc.hub.open_pairing()));
+    until("both phones' edits on the PC", || {
+        words(&Connection::open(&pc.db).unwrap()).len() == 601
+    })
+    .await;
+
+    let after = alpha.recv_upto(&pc.identity.device_id);
+    let (items, next, more) = ledger::changes_since(
+        &Connection::open(&pc.db).unwrap(),
+        after,
+        &pc.hub.config().kinds,
+        &alpha.identity.device_id,
+        legato_phone::sync::protocol::PULL_LIMIT,
+    )
+    .unwrap();
+    println!(
+        "Direct ledger page for Alpha: after={after}, next={next}, items={}, more={more}",
+        items.len()
+    );
+    assert!(
+        more,
+        "the ledger must mark the remaining rows after filtering"
+    );
+    pc.sessions.broadcast(Command::Nudge);
+    let check = |client: &Phone| {
+        let expected = words(&Connection::open(&pc.db).unwrap());
+        words(&client.conn().unwrap()) == expected
+    };
+    until("both phones converging after one notification", || {
+        check(&alpha) && check(&beta)
+    })
+    .await;
+    println!("After the sole notification: PC=601, Alpha=601, Beta=601.");
+
+    stop_beta.send(true).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), beta_task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    Connection::open(&pc.db)
+        .unwrap()
+        .execute(
+            "DELETE FROM dictionary_entry WHERE text = 'Beta Ωmega 299'",
+            [],
+        )
+        .unwrap();
+    pc.hub.engine.refresh(&pc.hub.config().kinds).unwrap();
+    pc.sessions.broadcast(Command::Nudge);
+    until("the connected phone seeing the deletion", || check(&alpha)).await;
+    assert!(words(&beta.conn().unwrap()).contains(&"Beta Ωmega 299".into()));
+
+    let (_stop_beta, _beta_task) = connect(beta.clone(), None);
+    until(
+        "the offline phone receiving the deletion after reconnect",
+        || check(&beta),
+    )
+    .await;
+    for db in [
+        Connection::open(&pc.db).unwrap(),
+        alpha.conn().unwrap(),
+        beta.conn().unwrap(),
+    ] {
+        assert_eq!(
+            db.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+                .unwrap(),
+            "ok"
+        );
+        assert_eq!(words(&db).len(), 600);
+    }
+    println!("Offline delete delivered after reconnect. All three databases passed SQLite integrity_check.");
+    stop_alpha.send(true).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), alpha_task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
