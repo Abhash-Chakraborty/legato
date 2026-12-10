@@ -12,8 +12,27 @@ description = "Standalone GPUI spike for Legato on Windows, with synthetic data 
 
 [dependencies]
 # One GPUI family, all from the standalone repo at the revision Zed pins (see README.md).
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "72729192efec27c9f1072f5fba3c272dc38ee2fa", default-features = false }
+# `windows-manifest` embeds GPUI's application manifest: per-monitor DPI awareness (v2),
+# common controls v6 and the Windows 10 compatibility entry. Without it the windows
+# are bitmap-scaled on high-DPI screens.
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "72729192efec27c9f1072f5fba3c272dc38ee2fa", default-features = false, features = ["windows-manifest"] }
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "72729192efec27c9f1072f5fba3c272dc38ee2fa", default-features = false }
+
+# Already in GPUI's lockfile at the pinned revision, so no new third-party code.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-segmentation = "1.14"
+
+[target.'cfg(windows)'.dependencies]
+# The same `windows` and `raw-window-handle` GPUI's Windows backend uses, for the
+# recording bar's window styles and capture exclusion.
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 # Patches are not inherited from a git dependency, so the ones the GPUI workspace
 # applies at this revision are repeated here to resolve the same sources it does.

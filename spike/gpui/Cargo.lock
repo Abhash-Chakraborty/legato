@@ -2475,6 +2475,11 @@ version = "0.0.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
+ "windows 0.62.2",
 ]
 
 [[package]]
