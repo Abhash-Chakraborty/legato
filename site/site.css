@@ -17,7 +17,7 @@
   --border-strong: #d9d5cc;
   --text: #1a1a1a;
   --text-2: #4a4845;
-  --text-3: #8a8580;
+  --text-3: #6b6661;
   --text-4: #b3afa8;
   --teal: #1a5c5c;
   --teal-600: #247872;
@@ -50,7 +50,7 @@
     --border-strong: #3a3d3a;
     --text: #f1f0ec;
     --text-2: #c7c5bf;
-    --text-3: #8e8b85;
+    --text-3: #a19e97;
     --text-4: #5f5d58;
     --teal: #66b8ad;
     --teal-600: #4fa499;
@@ -76,7 +76,7 @@
   --border-strong: #3a3d3a;
   --text: #f1f0ec;
   --text-2: #c7c5bf;
-  --text-3: #8e8b85;
+  --text-3: #a19e97;
   --text-4: #5f5d58;
   --teal: #66b8ad;
   --teal-600: #4fa499;
@@ -385,7 +385,7 @@ kbd {
   width: 15px;
   height: 15px;
 }
-.search-open span {
+.search-open > span {
   min-width: 70px;
   text-align: left;
 }
@@ -427,9 +427,18 @@ kbd {
 @media (max-width: 900px) {
   .top-nav,
   .hide-s,
-  .search-open span,
   .search-open kbd {
     display: none;
+  }
+  /* still the button's name, just not shown */
+  .search-open > span {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   .search-open {
     width: 36px;
@@ -1229,7 +1238,7 @@ a.card:hover .card-i,
 }
 .ts {
   font: 12px var(--mono);
-  color: var(--text-4);
+  color: var(--text-3);
   align-self: center;
 }
 .mline p {
@@ -1861,6 +1870,9 @@ a.card:hover .card-i,
   padding: 20px 24px 0;
   border-top: 1px solid var(--border);
 }
+.foot .foot-by a {
+  text-decoration: underline;
+}
 @media (max-width: 760px) {
   .foot-in {
     grid-template-columns: 1fr 1fr;
@@ -2002,7 +2014,7 @@ a.card:hover .card-i,
   position: absolute;
   left: -24px;
   padding-right: 8px;
-  color: var(--text-4);
+  color: var(--text-3);
   font-weight: 500;
   text-decoration: none;
   opacity: 0;

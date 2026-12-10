@@ -217,7 +217,7 @@ function header(base: string, current: "home" | "docs") {
           <a href="${base}docs/"${current === "docs" ? ' aria-current="page"' : ""}>Docs</a>
         </nav>
         <div class="top-end">
-          <button class="search-open" type="button" data-search-open aria-label="Search the docs (Ctrl+K)">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
+          <button class="search-open" type="button" data-search-open aria-keyshortcuts="Control+K">${icon("search")}<span>Search<span class="sr"> the docs</span></span><kbd aria-hidden="true">Ctrl K</kbd></button>
           <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch between light and dark">${icon("sun", "icon i-sun")}${icon("moon", "icon i-moon")}</button>
           <a class="icon-btn hide-s" href="${GITHUB}" aria-label="Legato on GitHub">${icon("github")}</a>
           <a class="btn btn-sm hide-s" href="${base}#download">Download</a>
@@ -439,7 +439,7 @@ function docPage(
     <div class="docs">
       <aside class="side" aria-label="Docs">
         <button class="side-toggle" type="button" data-side-toggle aria-expanded="false">${icon(p.icon)}<span>${esc(p.nav)}</span>${icon("chevron-down", "icon chev")}</button>
-        <nav class="side-nav" data-side-nav>
+        <nav class="side-nav" aria-label="Docs pages" data-side-nav>
           ${sidebar(pages, p.slug, base)}
         </nav>
       </aside>
@@ -459,7 +459,7 @@ ${p.body}
         toc.length > 1
           ? `<aside class="toc" aria-label="On this page">
         <h2>On this page</h2>
-        <nav data-toc>
+        <nav aria-label="Sections" data-toc>
           ${toc.map((h) => `<a href="#${h.id}">${esc(h.text)}</a>`).join("\n          ")}
         </nav>
       </aside>`
@@ -510,7 +510,7 @@ function docsHome(pages: Page[], v: Record<string, string>, assets: Assets) {
       <div class="docs-hero" data-reveal>
         <h1>Legato docs</h1>
         <p>How to install it, dictate, take meeting notes, and keep your data where you want it.</p>
-        <button class="search-big" type="button" data-search-open>${icon("search")}<span>Search the docs</span><kbd>Ctrl K</kbd></button>
+        <button class="search-big" type="button" data-search-open aria-keyshortcuts="Control+K">${icon("search")}<span>Search the docs</span><kbd aria-hidden="true">Ctrl K</kbd></button>
       </div>
       ${groups}
     </main>
