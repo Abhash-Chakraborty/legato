@@ -71,6 +71,12 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: cargo build --release --locked --target $env:TARGET
 
+      # Same profile as the build, so only the spike's own crate compiles again.
+      - name: Unit tests
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo test --release --locked --target $env:TARGET
+
       - name: Record binary size
         env:
           TARGET: ${{ matrix.target }}
@@ -97,6 +103,158 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "--help exited with $($p.ExitCode)" }
           $p = Start-Process -FilePath $exe -ArgumentList "--profile-dir", "$env:RUNNER_TEMP\io.github.abhash-chakraborty.legato" -Wait -PassThru
           if ($p.ExitCode -ne 2) { throw "the real app's folder was not refused (exit $($p.ExitCode))" }
+
+      # The release exe has no console, so results come back as an exit code and a
+      # JSON file: 0 passed, 1 failed, 3 skipped (no window could be created).
+      - name: Self-test
+        timeout-minutes: 10
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $exe = "target\$env:TARGET\release\legato-gpui-spike.exe"
+          $out = "$env:RUNNER_TEMP\results\self-test-$env:ARCH.json"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\results" | Out-Null
+          $p = Start-Process -FilePath $exe -ArgumentList "--self-test", "--profile-dir", "$env:RUNNER_TEMP\spike-profile", "--self-test-out", $out -Wait -PassThru
+          $code = $p.ExitCode
+          $lines = @("### Self-test ($env:ARCH): exit $code", "")
+          if (Test-Path $out) {
+            $r = Get-Content $out -Raw | ConvertFrom-Json
+            $t = $r.timings
+            $lines += "Status **$($r.status)**$(if ($r.reason) { ": $($r.reason)" })"
+            $lines += ""
+            $lines += "| Measure | Median | p95 | Max |"
+            $lines += "| --- | --- | --- | --- |"
+            foreach ($name in "filter_pass_us", "filter_key_dispatch_ms", "filter_key_to_frame_ms", "list_arrow_to_frame_ms", "editor_key_to_frame_ms", "long_note_key_to_frame_ms") {
+              $s = $t.$name
+              $lines += "| $name | $($s.median) | $($s.p95) | $($s.max) |"
+            }
+            $lines += ""
+            $lines += "Start to first draw $($t.start_to_first_draw_ms) ms, to next frame $($t.start_to_next_frame_ms) ms; long note ($($t.long_note_chars) chars, $($t.long_note_lines) lines) load to frame $($t.long_note_load_to_frame_ms) ms; bar opens in $($t.bar_open_ms) ms and draws $($t.bar_frames_per_second) frames/s; scale $($r.scale_factor); main window active $($r.main_window_active)."
+            $lines += ""
+            $lines += "| Check | Result | Detail |"
+            $lines += "| --- | --- | --- |"
+            foreach ($c in $r.checks) {
+              $detail = ($c.detail -replace '\|', '\|' -replace "`n", ' ')
+              $lines += "| $($c.name) | $($c.result) | $detail |"
+            }
+            $lines += ""
+            $lines += "<details><summary>Full report</summary>"
+            $lines += ""
+            $lines += '```json'
+            $lines += (Get-Content $out -Raw)
+            $lines += '```'
+            $lines += "</details>"
+          } else {
+            $lines += "No report was written."
+          }
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if (Test-Path $out) { Get-Content $out -Raw }
+          if ($code -eq 3) {
+            "::warning::The self-test was skipped on $($env:ARCH): no window could be created"
+          } elseif ($code -ne 0) {
+            throw "The self-test failed on $env:ARCH (exit $code)"
+          }
+
+      # Reads the windows through UI Automation the way Narrator and test tools do, and
+      # records what GPUI's AccessKit tree exposes. It reports and never fails the job.
+      - name: UI Automation probe
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        shell: powershell
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $AE = [System.Windows.Automation.AutomationElement]
+          $exe = "target\$env:TARGET\release\legato-gpui-spike.exe"
+          $out = "$env:RUNNER_TEMP\results\uia-$env:ARCH.txt"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\results" | Out-Null
+          $p = Start-Process -FilePath $exe -ArgumentList "--profile-dir", "$env:RUNNER_TEMP\uia-profile", "--bar" -PassThru
+          Start-Sleep -Seconds 6
+          $log = New-Object System.Collections.Generic.List[string]
+          $seen = @{}
+          function Windows-Of($id) {
+            $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $id)
+            $AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
+          }
+          function Walk($el, $depth) {
+            if ($log.Count -gt 600 -or $depth -gt 25) { return }
+            $c = $el.Current
+            $patterns = ($el.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName -replace 'PatternIdentifiers.Pattern', '' }) -join ','
+            $value = ""
+            try { $vp = $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $value = $vp.Current.Value } catch {}
+            if ($value.Length -gt 40) { $value = $value.Substring(0, 40) + "..." }
+            $log.Add(("{0}{1} name='{2}' id='{3}' class='{4}' patterns=[{5}] value='{6}' focusable={7}" -f ("  " * $depth), $c.ControlType.ProgrammaticName, $c.Name, $c.AutomationId, $c.ClassName, $patterns, $value, $c.IsKeyboardFocusable))
+            if ($c.AutomationId) { $seen[$c.AutomationId] = $el }
+            $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+            $child = $walker.GetFirstChild($el)
+            while ($child -ne $null) { Walk $child ($depth + 1); $child = $walker.GetNextSibling($child) }
+          }
+          # AccessKit builds its tree on the first request, so ask once, wait, then read.
+          Windows-Of $p.Id | ForEach-Object { $_.Current.Name } | Out-Null
+          Start-Sleep -Seconds 2
+          foreach ($w in (Windows-Of $p.Id)) { $log.Add("== window '$($w.Current.Name)'"); Walk $w 0 }
+          $expected = "dictionary.filter", "dictionary.list", "dictionary.word", "dictionary.heard", "dictionary.new", "dictionary.save", "nav.dictionary", "nav.scratchpad", "bar.toggle", "bar.stop", "bar.meter"
+          $log.Add("")
+          foreach ($id in $expected) { $log.Add(("expected id {0}: {1}" -f $id, $(if ($seen.ContainsKey($id)) { "found" } else { "MISSING" }))) }
+          # Typing through the Value pattern, as dictation and test tools do.
+          if ($seen.ContainsKey("dictionary.filter")) {
+            try {
+              $vp = $seen["dictionary.filter"].GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+              $vp.SetValue("0042")
+              Start-Sleep -Seconds 1
+              $log.Add("ValuePattern.SetValue('0042') on the filter: now '" + $vp.Current.Value + "'")
+              $list = $seen["dictionary.list"]
+              if ($list) {
+                $rows = $list.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+                $log.Add("list rows exposed after filtering: " + $rows.Count + $(if ($rows.Count -gt 0) { " (first '" + $rows[0].Current.Name + "')" }))
+              }
+            } catch { $log.Add("SetValue on the filter failed: $($_.Exception.Message)") }
+          }
+          # Switching pages through the Invoke or SelectionItem pattern.
+          if ($seen.ContainsKey("nav.scratchpad")) {
+            $tab = $seen["nav.scratchpad"]
+            $done = $false
+            foreach ($pat in [System.Windows.Automation.SelectionItemPattern]::Pattern, [System.Windows.Automation.InvokePattern]::Pattern) {
+              if ($done) { break }
+              try {
+                $obj = $tab.GetCurrentPattern($pat)
+                if ($obj -is [System.Windows.Automation.InvokePattern]) { $obj.Invoke() } else { $obj.Select() }
+                $done = $true
+                $log.Add("activated nav.scratchpad through " + $pat.ProgrammaticName)
+              } catch { $log.Add("nav.scratchpad has no " + $pat.ProgrammaticName + ": $($_.Exception.Message)") }
+            }
+            Start-Sleep -Seconds 1
+            $main = Windows-Of $p.Id | Where-Object { $_.Current.Name -eq "Legato GPUI spike" } | Select-Object -First 1
+            if ($main) {
+              $cond = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, "scratchpad.editor")
+              $editor = $main.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+              if ($editor) {
+                $e = $editor.Current
+                $log.Add("scratchpad.editor found: " + $e.ControlType.ProgrammaticName + " patterns=" + (($editor.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }) -join ','))
+                try {
+                  $tp = $editor.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+                  $log.Add("TextPattern document text: '" + $tp.DocumentRange.GetText(80) + "'")
+                } catch { $log.Add("no TextPattern on the editor: $($_.Exception.Message)") }
+              } else { $log.Add("scratchpad.editor not found after switching pages") }
+            }
+          }
+          $log | Out-File -FilePath $out -Encoding utf8
+          $log | Select-Object -Last 30 | ForEach-Object { $_ }
+          @("### UI Automation probe ($env:ARCH)", "", '```') + ($log | Select-Object -First 160) + @('```', "", "Last lines:", "", '```') + ($log | Select-Object -Last 25) + @('```') | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          exit 0
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: gpui-spike-results-${{ matrix.arch }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: warn
+          retention-days: 14
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
