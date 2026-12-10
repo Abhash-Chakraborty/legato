@@ -82,10 +82,13 @@ function Get-Legato {
 function Stop-Legato {
   # The elevated copy started by the scheduled task can't be stopped from a
   # limited session; run this script elevated when that task is on.
-  Get-Process legato -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe } | Stop-Process -Force
+  Get-Process legato -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction Continue
   $deadline = (Get-Date).AddSeconds(15)
-  while ((Get-Process legato -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }) -and (Get-Date) -lt $deadline) {
+  while ((Get-Process legato -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 200
+  }
+  if (Get-Process legato -ErrorAction SilentlyContinue) {
+    throw "Legato is still running and couldn't be stopped (is it elevated while this script isn't?). Stopping here so no second copy starts."
   }
   Start-Sleep -Seconds 2
 }
@@ -130,6 +133,7 @@ function Summary($Values) {
 
 if (-not (Test-Path $Exe)) { throw "No Legato at $Exe" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+Start-Transcript -Path (Join-Path $OutDir "baseline-$(Get-Date -Format 'yyyyMMdd-HHmmss').log") | Out-Null
 Assert-Quiet
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -202,3 +206,4 @@ if ($Modes -contains 'idle') {
 $rows | Export-Csv -NoTypeInformation -Path (Join-Path $OutDir "baseline-$stamp.csv")
 $results | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $OutDir "baseline-$stamp.json")
 Write-Host "Wrote $OutDir\baseline-$stamp.json"
+Stop-Transcript | Out-Null
