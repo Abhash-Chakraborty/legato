@@ -268,13 +268,15 @@ function footer(base: string, v: Record<string, string>) {
     </footer>`;
 }
 
-const searchDialog = `<div class="search" data-search hidden>
-      <div class="search-box" role="dialog" aria-modal="true" aria-label="Search the docs">
-        <div class="search-field">${icon("search")}<input type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false" data-search-input /><kbd>Esc</kbd></div>
-        <ul class="search-results" role="listbox" data-search-results></ul>
-        <p class="search-empty" data-search-empty hidden>No pages match that. Try a shorter word.</p>
+// A modal <dialog>: the page behind is inert while it's open, so Tab stays inside.
+const searchDialog = `<dialog class="search" data-search aria-label="Search the docs">
+      <div class="search-box">
+        <div class="search-field">${icon("search")}<input type="search" placeholder="Search the docs" aria-label="Search the docs" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-search-input /><button class="search-close" type="button" aria-label="Close search" data-search-close>Esc</button></div>
+        <ul class="search-results" id="search-results" role="listbox" aria-label="Results" data-search-results></ul>
+        <div class="search-empty" data-search-msg hidden><p data-search-msg-text></p><button class="btn btn-sm btn-quiet" type="button" data-search-retry hidden>Try again</button></div>
+        <p class="sr" role="status" data-search-status></p>
       </div>
-    </div>`;
+    </dialog>`;
 
 // ---------- docs ----------
 

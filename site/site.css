@@ -2496,23 +2496,33 @@ a.card:hover .card-i,
 }
 
 /* ---------- search ---------- */
+/* The dialog fills the screen and stays clear; ::backdrop dims the page, and a click
+   on the dialog around the box closes it. */
 .search {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: 12vh 16px 16px;
+  background: transparent;
+  color: var(--text);
+  overflow: hidden;
+}
+.search[open] {
   display: grid;
   justify-items: center;
   align-items: start;
-  padding: 12vh 16px 16px;
+  animation: fade 160ms var(--ease);
+}
+.search::backdrop {
   background: rgb(20 18 15 / 0.42);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
-  animation: fade 160ms var(--ease);
 }
-.search[hidden] {
-  display: none;
-}
-.search.closing {
+.search.closing,
+.search.closing::backdrop {
   animation: fade 100ms ease-out reverse forwards;
 }
 .search-box {
@@ -2540,6 +2550,7 @@ a.card:hover .card-i,
   }
 }
 .search-field {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2565,6 +2576,22 @@ a.card:hover .card-i,
 }
 .search-field input::-webkit-search-cancel-button {
   display: none;
+}
+.search-close {
+  flex: none;
+  font: 500 12px/1 var(--mono);
+  padding: 3px 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: border-color 100ms ease-out;
+}
+.search-close:hover {
+  border-color: var(--text-4);
+  transition-duration: 0ms;
 }
 .search-results {
   list-style: none;
@@ -2608,6 +2635,9 @@ a.card:hover .card-i,
   padding: 0 1px;
 }
 .search-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
   padding: 28px 16px;
   text-align: center;
   color: var(--text-3);

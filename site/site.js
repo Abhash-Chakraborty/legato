@@ -516,20 +516,28 @@
   if (dialog) {
     const input = $("[data-search-input]", dialog);
     const list = $("[data-search-results]", dialog);
-    const empty = $("[data-search-empty]", dialog);
+    const msg = $("[data-search-msg]", dialog);
+    const msgText = $("[data-search-msg-text]", dialog);
+    const retry = $("[data-search-retry]", dialog);
+    const status = $("[data-search-status]", dialog);
+    // The index loads once. A failed load isn't kept, so the next search tries again.
     let index = null;
+    let pending = null;
     let results = [];
     let sel = 0;
     let opener = null;
-    const load = async () => {
-      if (index) return index;
-      try {
-        const res = await fetch(`${base}search.json`);
-        index = await res.json();
-      } catch {
-        index = [];
-      }
-      return index;
+    let asked = 0;
+    let statusTimer = 0;
+    const load = () => {
+      if (index) return Promise.resolve(index);
+      pending ??= fetch(`${base}search.json`)
+        .then((res) => {
+          if (!res.ok) throw new Error(`search.json: ${res.status}`);
+          return res.json();
+        })
+        .then((data) => (index = data))
+        .finally(() => (pending = null));
+      return pending;
     };
     const escHtml = (s) =>
       s.replace(
@@ -554,24 +562,58 @@
       );
       return (at > 0 ? "…" : "") + text.slice(at, at + 160);
     };
+    // Screen readers hear the count once typing pauses, not on every key.
+    const announce = (text, now = false) => {
+      clearTimeout(statusTimer);
+      if (now) status.textContent = text;
+      else statusTimer = setTimeout(() => (status.textContent = text), 500);
+    };
+    const message = (text, canRetry = false) => {
+      msg.hidden = !text;
+      msgText.textContent = text;
+      retry.hidden = !canRetry;
+    };
     const render = () => {
       list.innerHTML = results
         .map(
           (r, i) =>
-            `<li><a href="${base}${r.u}" role="option" aria-selected="${i === sel}"><small>${escHtml(r.p)}</small><strong>${highlight(r.h, r.terms)}</strong><span>${highlight(snippet(r.t, r.terms), r.terms)}</span></a></li>`,
+            `<li role="none"><a href="${base}${r.u}" id="search-opt-${i}" role="option" tabindex="-1" aria-selected="${i === sel}"><small>${escHtml(r.p)}</small><strong>${highlight(r.h, r.terms)}</strong><span>${highlight(snippet(r.t, r.terms), r.terms)}</span></a></li>`,
         )
         .join("");
-      list
-        .querySelector('[aria-selected="true"]')
-        ?.scrollIntoView({ block: "nearest" });
+      input.setAttribute("aria-expanded", String(results.length > 0));
+      if (results.length) {
+        input.setAttribute("aria-activedescendant", `search-opt-${sel}`);
+        list
+          .querySelector('[aria-selected="true"]')
+          ?.scrollIntoView({ block: "nearest" });
+      } else input.removeAttribute("aria-activedescendant");
     };
     const search = async () => {
       const q = input.value.trim().toLowerCase();
-      const data = await load();
+      const ask = ++asked;
       if (!q) {
         results = [];
-        empty.hidden = true;
+        message("");
+        announce("", true);
         return render();
+      }
+      let data = index;
+      if (!data) {
+        message("Loading the docs…");
+        try {
+          data = await load();
+        } catch {
+          if (ask !== asked) return;
+          results = [];
+          render();
+          message(
+            "Search couldn't load. Check your connection and try again.",
+            true,
+          );
+          announce("Search couldn't load.", true);
+          return;
+        }
+        if (ask !== asked) return;
       }
       const terms = q.split(/\s+/).filter(Boolean);
       results = data
@@ -592,47 +634,96 @@
         .sort((a, b) => b.score - a.score)
         .slice(0, 12);
       sel = 0;
-      empty.hidden = results.length > 0;
+      if (results.length) {
+        message("");
+        announce(
+          `${results.length} ${results.length === 1 ? "result" : "results"}. Use the arrow keys to pick one.`,
+        );
+      } else {
+        message("No pages match that. Try a shorter word.");
+        announce("No pages match that.");
+      }
       render();
     };
     const open = () => {
+      if (dialog.open) return;
       opener = document.activeElement;
-      dialog.hidden = false;
       dialog.classList.remove("closing");
       input.value = "";
       results = [];
-      empty.hidden = true;
+      message("");
+      status.textContent = "";
       render();
+      if (dialog.showModal) dialog.showModal();
+      else dialog.setAttribute("open", "");
       input.focus();
-      load();
+      // warm the index; an error shows when there's something to search for
+      load().catch(() => {});
       document.body.style.overflow = "hidden";
     };
     const close = async () => {
-      if (dialog.hidden) return;
+      if (!dialog.open || dialog.classList.contains("closing")) return;
       dialog.classList.add("closing");
-      await sleep(100);
-      dialog.hidden = true;
+      await sleep(still.matches ? 0 : 100);
+      dialog.classList.remove("closing");
+      if (dialog.close) dialog.close();
+      else dialog.removeAttribute("open");
       document.body.style.overflow = "";
       opener?.focus?.();
     };
     $$("[data-search-open]").forEach((b) => b.addEventListener("click", open));
+    $("[data-search-close]", dialog).addEventListener("click", close);
+    retry.addEventListener("click", () => {
+      input.focus();
+      search();
+    });
+    // a click on the dialog itself is a click around the box
     dialog.addEventListener("click", (e) => e.target === dialog && close());
+    // Escape: close with the same fade as every other way out
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      close();
+    });
+    list.addEventListener("mousemove", (e) => {
+      const a = e.target.closest("[role=option]");
+      const i = a ? Number(a.id.replace("search-opt-", "")) : -1;
+      if (i >= 0 && i !== sel) {
+        sel = i;
+        for (const o of $$("[role=option]", list))
+          o.setAttribute("aria-selected", String(o === a));
+        input.setAttribute("aria-activedescendant", a.id);
+      }
+    });
     input.addEventListener("input", search);
     addEventListener("keydown", (e) => {
-      const typing = /INPUT|TEXTAREA/.test(
+      const typing = /INPUT|TEXTAREA|SELECT/.test(
         document.activeElement?.tagName ?? "",
       );
       if (
         (e.key === "k" && (e.ctrlKey || e.metaKey)) ||
-        (e.key === "/" && !typing && dialog.hidden)
+        (e.key === "/" && !typing && !dialog.open)
       ) {
         e.preventDefault();
-        dialog.hidden ? open() : close();
+        dialog.open ? close() : open();
         return;
       }
-      if (dialog.hidden) return;
-      if (e.key === "Escape") close();
-      else if (e.key === "ArrowDown" && results.length) {
+      if (!dialog.open) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+      } else if (e.key === "Tab") {
+        // Keep Tab inside the box, also where the browser would hand it to its own UI.
+        const stops = $$(
+          "input, button, a[href]:not([tabindex='-1'])",
+          dialog,
+        ).filter((el) => !el.closest("[hidden]") && el.getClientRects().length);
+        const at = stops.indexOf(document.activeElement);
+        e.preventDefault();
+        const next = e.shiftKey
+          ? stops[(at - 1 + stops.length) % stops.length]
+          : stops[(at + 1) % stops.length];
+        next?.focus();
+      } else if (e.key === "ArrowDown" && results.length) {
         e.preventDefault();
         sel = (sel + 1) % results.length;
         render();
@@ -640,7 +731,11 @@
         e.preventDefault();
         sel = (sel - 1 + results.length) % results.length;
         render();
-      } else if (e.key === "Enter" && results[sel]) {
+      } else if (
+        e.key === "Enter" &&
+        results[sel] &&
+        document.activeElement === input
+      ) {
         e.preventDefault();
         location.href = `${base}${results[sel].u}`;
         close();
