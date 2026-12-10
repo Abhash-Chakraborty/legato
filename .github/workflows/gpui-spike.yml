@@ -9,6 +9,7 @@ on:
     branches: [gpui-spike]
     paths:
       - "spike/gpui/**"
+      - "!spike/gpui/README.md"
       - ".github/workflows/gpui-spike.yml"
 
 permissions:
@@ -172,6 +173,9 @@ jobs:
           $exe = "target\$env:TARGET\release\legato-gpui-spike.exe"
           $out = "$env:RUNNER_TEMP\results\uia-$env:ARCH.txt"
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\results" | Out-Null
+          # A made-up note, so the probe can check Unicode text through TextPattern.
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\uia-profile" | Out-Null
+          [System.IO.File]::WriteAllText("$env:RUNNER_TEMP\uia-profile\scratchpad.txt", "Synthetic note: Gr" + [char]0x00F6 + [char]0x00DF + "e " + [char]0x65E5 + [char]0x672C + "`nSecond line", (New-Object System.Text.UTF8Encoding($false)))
           $p = Start-Process -FilePath $exe -ArgumentList "--profile-dir", "$env:RUNNER_TEMP\uia-profile", "--bar" -PassThru
           Start-Sleep -Seconds 6
           $log = New-Object System.Collections.Generic.List[string]
@@ -211,6 +215,10 @@ jobs:
               if ($list) {
                 $rows = $list.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
                 $log.Add("list rows exposed after filtering: " + $rows.Count + $(if ($rows.Count -gt 0) { " (first '" + $rows[0].Current.Name + "')" }))
+                try {
+                  $sel = $list.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
+                  $log.Add("list Selection pattern reports: " + (($sel | ForEach-Object { "'" + $_.Current.Name + "'" }) -join ', '))
+                } catch { $log.Add("list Selection pattern failed: $($_.Exception.Message)") }
               }
             } catch { $log.Add("SetValue on the filter failed: $($_.Exception.Message)") }
           }
@@ -237,7 +245,12 @@ jobs:
                 $log.Add("scratchpad.editor found: " + $e.ControlType.ProgrammaticName + " patterns=" + (($editor.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }) -join ','))
                 try {
                   $tp = $editor.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
-                  $log.Add("TextPattern document text: '" + $tp.DocumentRange.GetText(80) + "'")
+                  $text = $tp.DocumentRange.GetText(80)
+                  $log.Add("TextPattern document text: '" + ($text -replace "`r?`n", "\n") + "'")
+                  $want = "Synthetic note: Gr" + [char]0x00F6 + [char]0x00DF + "e " + [char]0x65E5 + [char]0x672C
+                  $log.Add("TextPattern keeps the Unicode note: " + $text.StartsWith($want))
+                  $sel = $tp.GetSelection()
+                  if ($sel.Length -gt 0) { $log.Add("TextPattern selection length: " + $sel[0].GetText(-1).Length) }
                 } catch { $log.Add("no TextPattern on the editor: $($_.Exception.Message)") }
               } else { $log.Add("scratchpad.editor not found after switching pages") }
             }
