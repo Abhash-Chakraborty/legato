@@ -472,7 +472,7 @@ function App() {
     inShell = true;
     content = (
       <div className="app-shell flex h-screen cursor-default select-none flex-col bg-bg">
-        <ErrorBoundary context="What's New">
+        <ErrorBoundary context="What's New" fallback="hidden">
           <WhatsNewGate />
         </ErrorBoundary>
         <TitleBar />

@@ -1544,7 +1544,14 @@
     "modelLoadFailedUnknown": "unknown model",
     "pasteFailedTitle": "Failed to Paste Text",
     "pasteFailed": "Text could not be pasted into the active application.",
-    "transcriptionFailedTitle": "Transcription failed"
+    "transcriptionFailedTitle": "Transcription failed",
+    "page": {
+      "title": "This page couldn't load",
+      "body": "Something went wrong while showing it. Your dictations, notes and settings are safe. Try again, or go to another page and come back.",
+      "retry": "Try again",
+      "copy": "Copy details",
+      "copied": "Copied"
+    }
   },
   "theme": {
     "title": "Theme",
