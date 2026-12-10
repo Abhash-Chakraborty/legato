@@ -40,7 +40,7 @@ tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = "2.14.1"
 tauri-plugin-window-state = "2.5.0"
-rusqlite_migration = "2.3"
+rusqlite_migration = "2.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1.0.95"
@@ -76,7 +76,7 @@ whatlang = "0.16"
 isolang = "2"
 chrono = "0.4"
 chrono-tz = "0.10"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 sha2 = "0.10"
 # Phone sync: TLS with pinned self-signed certificates, on ring like reqwest.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging"] }
