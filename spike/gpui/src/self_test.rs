@@ -302,11 +302,23 @@ fn root<R>(
         .map_err(|e| format!("{e:#}"))
 }
 
+/// Runs `f` with the main window but without leasing its root view, so actions the
+/// call dispatches can still reach `RootView`'s own handlers.
+fn win<R>(
+    cx: &mut AsyncApp,
+    main: WindowHandle<RootView>,
+    f: impl FnOnce(&mut Window, &mut App) -> R,
+) -> Result<R, String> {
+    let any: AnyWindowHandle = main.into();
+    cx.update(|cx: &mut App| any.update(cx, |_, window, cx| f(window, cx)))
+        .map_err(|e| format!("{e:#}"))
+}
+
 /// Waits for `n` frames to begin, so focus, layout and input handlers have settled.
 async fn settle(cx: &mut AsyncApp, main: WindowHandle<RootView>, n: usize) -> Result<(), String> {
     let stamp: Stamp = Rc::default();
     let s = stamp.clone();
-    root(cx, main, move |_, window, _| schedule_frames(window, n, s))?;
+    win(cx, main, move |window, _| schedule_frames(window, n, s))?;
     wait_stamp(cx, &stamp)
         .await
         .map(|_| ())
@@ -323,7 +335,7 @@ async fn key_to_frame(
     let stamp: Stamp = Rc::default();
     let s = stamp.clone();
     let key = Keystroke::parse(keystroke).map_err(|e| format!("{keystroke}: {e}"))?;
-    let (started, dispatched) = root(cx, main, move |_, window, cx| {
+    let (started, dispatched) = win(cx, main, move |window, cx| {
         let started = Instant::now();
         window.dispatch_keystroke(key, cx);
         let dispatched = started.elapsed();

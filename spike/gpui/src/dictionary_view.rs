@@ -524,7 +524,7 @@ impl DictionaryView {
                 Some(
                     div()
                         .id(("word", id as usize))
-                        .role(Role::ListItem)
+                        .role(Role::ListBoxOption)
                         .aria_label(label)
                         .aria_selected(selected)
                         .aria_position_in_set(row)
@@ -646,7 +646,8 @@ impl Render for DictionaryView {
                                 div()
                                     .id("dictionary-count")
                                     .role(Role::Label)
-                                    .aria_label(count_label.clone())
+                                    // AccessKit names a label from its value, not its label.
+                                    .aria_value(count_label.clone())
                                     .text_size(px(13.))
                                     .text_color(theme.text_3)
                                     .child(count_label),
@@ -685,7 +686,8 @@ impl Render for DictionaryView {
                         div()
                             .id("dictionary-list")
                             .accessibility_id("dictionary.list")
-                            .role(Role::List)
+                            // A list box, so UI Automation offers the Selection pattern.
+                            .role(Role::ListBox)
                             .aria_label("Words")
                             .aria_size_of_set(shown)
                             .key_context(LIST_CONTEXT)
