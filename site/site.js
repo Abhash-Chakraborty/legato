@@ -513,19 +513,45 @@
   }
 
   // ---------- copy buttons ----------
-  for (const b of $$("[data-copy]")) {
-    b.addEventListener("click", async () => {
-      const code = b.parentElement.querySelector("code");
-      try {
-        await navigator.clipboard.writeText(code.innerText.replace(/\n$/, ""));
-        b.classList.add("done");
-        b.setAttribute("aria-label", "Copied");
-        setTimeout(() => {
-          b.classList.remove("done");
-          b.setAttribute("aria-label", "Copy");
-        }, 1600);
-      } catch {}
-    });
+  const copies = $$("[data-copy]");
+  if (copies.length) {
+    // One live region for every code block, in the page before anything is said.
+    const status = document.createElement("p");
+    status.className = "sr";
+    status.setAttribute("role", "status");
+    document.body.append(status);
+    const announce = (text) => {
+      status.textContent = "";
+      setTimeout(() => (status.textContent = text), 50);
+    };
+    for (const b of copies) {
+      b.addEventListener("click", async () => {
+        const code = b.parentElement.querySelector("code");
+        try {
+          await navigator.clipboard.writeText(
+            code.innerText.replace(/\n$/, ""),
+          );
+          b.classList.add("done");
+          b.setAttribute("aria-label", "Copied");
+          announce("Copied");
+          setTimeout(() => {
+            b.classList.remove("done");
+            b.setAttribute("aria-label", "Copy");
+          }, 1600);
+        } catch {
+          // No clipboard access (denied, or not a secure page): select the code
+          // so it can be copied by hand.
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          const sel = getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          announce(
+            "Couldn't copy. The code is selected, so you can copy it yourself.",
+          );
+        }
+      });
+    }
   }
 
   // ---------- docs: the menu on small screens, and the outline ----------
