@@ -1205,8 +1205,12 @@ a.card:hover .card-i,
   transition: transform 160ms var(--pop);
 }
 .scrub:hover span::after,
+.scrub:focus-visible span::after,
 .meet.playing .scrub span::after {
   transform: scale(1);
+}
+.scrub:focus-visible {
+  outline-offset: 6px;
 }
 .time {
   font: 500 13px var(--mono);

@@ -328,7 +328,8 @@
       }
     }
     const total = words[words.length - 1].t + 900;
-    const fill = $("[data-scrub-fill]", meet);
+    const scrub = $("[data-scrub]", meet);
+    const fill = $("[data-scrub-fill]", scrub);
     const time = $("[data-time]", meet);
     const toast = $("[data-meet-toast]", meet);
     const play = $("[data-play]", meet);
@@ -337,9 +338,19 @@
     let last = 0;
     let raf = 0;
     const fmt = (ms) => `0:${String(Math.floor(ms / 1000)).padStart(2, "0")}`;
+    scrub.setAttribute("aria-valuemin", "0");
+    scrub.setAttribute("aria-valuemax", String(Math.floor(total / 1000)));
+    let shown = -1;
     const paint = () => {
       fill.style.width = `${(pos / total) * 100}%`;
       time.textContent = fmt(pos);
+      // the slider's value in whole seconds, set only when it changes
+      const sec = Math.floor(pos / 1000);
+      if (sec !== shown) {
+        shown = sec;
+        scrub.setAttribute("aria-valuenow", String(sec));
+        scrub.setAttribute("aria-valuetext", `${fmt(pos)} of ${fmt(total)}`);
+      }
       let current = null;
       for (const w of words) {
         const said = w.t <= pos;
@@ -373,14 +384,30 @@
       }
     }
     play.addEventListener("click", () => setPlaying(!playing));
-    const seek = (ms) => {
+    const seek = (ms, start = true) => {
       pos = Math.max(0, Math.min(total, ms));
       paint();
-      if (!playing) setPlaying(true);
+      if (start && !playing) setPlaying(true);
     };
-    $("[data-scrub]", meet).addEventListener("click", (e) => {
-      const r = e.currentTarget.getBoundingClientRect();
+    scrub.addEventListener("click", (e) => {
+      const r = scrub.getBoundingClientRect();
       seek(((e.clientX - r.left) / r.width) * total);
+    });
+    // Keys move the position and leave play or pause as it was.
+    scrub.addEventListener("keydown", (e) => {
+      const step = {
+        ArrowLeft: -1000,
+        ArrowDown: -1000,
+        ArrowRight: 1000,
+        ArrowUp: 1000,
+        PageDown: -5000,
+        PageUp: 5000,
+      }[e.key];
+      if (step) seek(pos + step, false);
+      else if (e.key === "Home") seek(0, false);
+      else if (e.key === "End") seek(total, false);
+      else return;
+      e.preventDefault();
     });
     let toastTimer = 0;
     const say = (text) => {

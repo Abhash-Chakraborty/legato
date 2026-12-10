@@ -228,7 +228,15 @@
               <button class="play" type="button" data-play aria-label="Play">
                 {{icon:play}}{{icon:pause}}
               </button>
-              <div class="scrub" data-scrub><span data-scrub-fill></span></div>
+              <div
+                class="scrub"
+                data-scrub
+                role="slider"
+                tabindex="0"
+                aria-label="Playback position"
+              >
+                <span data-scrub-fill></span>
+              </div>
               <span class="time" data-time>0:00</span>
             </div>
             <div class="meet-lines" data-lines>
