@@ -109,22 +109,43 @@
       note.textContent =
         "Android 10 or later on a 64-bit Arm phone · free and open source";
   } else if (/Windows/i.test(ua)) {
-    mark("win");
-    navigator.userAgentData?.getHighEntropyValues?.(["architecture"]).then(
-      (v) => {
-        if (v.architecture === "arm") {
-          $('[data-dl="win"]')?.classList.remove("mine");
-          mark("arm");
-          const get = $("#get");
-          const arm = $('[data-dl="arm"]');
-          if (get && arm) {
-            get.href = arm.href;
-            $("span", get).textContent = "Download for Windows on Arm";
-          }
-        }
-      },
-      () => {},
-    );
+    // Every Windows browser says "x64" in its user agent, Arm PCs included, so only
+    // Client Hints can tell. Without them, offer both rather than guess.
+    const get = $("#get");
+    const choose = () => {
+      const arm = $("#get-arm");
+      const other = $("#get-other");
+      if (!get || !arm) return;
+      $("span", get).textContent = "Windows x64";
+      arm.hidden = false;
+      if (other) other.hidden = true;
+      const note = $("#get-note");
+      if (note) {
+        note.textContent =
+          "Not sure which? Settings › System › About shows it under System type. ";
+        const all = document.createElement("a");
+        all.href = "#download";
+        all.textContent = "All downloads";
+        note.append(all);
+      }
+    };
+    const hints = navigator.userAgentData?.getHighEntropyValues;
+    if (!hints) choose();
+    else
+      hints
+        .call(navigator.userAgentData, ["architecture", "bitness"])
+        .then((v) => {
+          if (v.architecture === "arm") {
+            mark("arm");
+            const arm = $('[data-dl="arm"]');
+            if (get && arm) {
+              get.href = arm.href;
+              $("span", get).textContent = "Download for Windows on Arm";
+            }
+          } else if (v.architecture === "x86" && v.bitness === "64") {
+            mark("win");
+          } else choose();
+        }, choose);
   }
 
   // A demo runs only while on screen and the tab is visible; reduced motion shows its end.
