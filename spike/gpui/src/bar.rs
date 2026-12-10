@@ -54,8 +54,18 @@ pub fn synthetic_level(t: f32, i: usize) -> f32 {
 impl BarView {
     fn new(cx: &mut Context<Self>) -> Self {
         let ticker = cx.spawn(async move |this, cx| {
+            // Sleep to a deadline rather than for a fixed time: Windows rounds timers up
+            // to its 15.6 ms tick, so a plain 33 ms sleep came out near 47 ms (21 fps).
+            let mut next = Instant::now();
             loop {
-                cx.background_executor().timer(TICK).await;
+                next += TICK;
+                let now = Instant::now();
+                if next > now {
+                    cx.background_executor().timer(next - now).await;
+                } else {
+                    // Fell behind (a busy frame); start counting again from here.
+                    next = now;
+                }
                 if this
                     .update(cx, |bar, cx| {
                         let t = bar.started.elapsed().as_secs_f32();
