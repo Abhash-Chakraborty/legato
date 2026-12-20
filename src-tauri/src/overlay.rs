@@ -360,10 +360,37 @@ fn unix_ms() -> u64 {
         .as_millis() as u64
 }
 
+/// Set while the shortcut was pressed again before the last dictation was
+/// transcribed: the next recording starts once it is, and until then the bar
+/// shows that one getting ready instead of the last one's work.
+static NEXT_WAITING: AtomicBool = AtomicBool::new(false);
+
+/// The next dictation is waiting for the last one to be transcribed (`true`),
+/// or no longer is (`false`). Its start clears this on its own; otherwise the
+/// bar goes back to the last one's work while that is `busy`, or hides.
+pub fn set_next_waiting(app_handle: &AppHandle, waiting: bool, busy: bool) {
+    if waiting {
+        // The microphone isn't open yet: "recording" before it's ready is
+        // the bar's getting-ready look, never its listening one.
+        show_dictation_state(app_handle, "recording");
+        NEXT_WAITING.store(true, Ordering::SeqCst);
+    } else if NEXT_WAITING.swap(false, Ordering::SeqCst) {
+        if busy {
+            show_dictation_state(app_handle, "transcribing");
+        } else {
+            end_dictation(app_handle);
+        }
+    }
+}
+
 fn show_dictation_state(app_handle: &AppHandle, state: &str) {
     if state == "recording" || state == "streaming" {
+        NEXT_WAITING.store(false, Ordering::SeqCst);
         set_stage(app_handle, None);
         BUBBLE_WORK_SINCE.store(0, Ordering::SeqCst);
+    } else if NEXT_WAITING.load(Ordering::SeqCst) {
+        // The last dictation's work goes on behind the next one's start.
+        return;
     }
     if BUBBLE_STATES.contains(&state) && crate::bubble::takes_dictation(app_handle) {
         BUBBLE_DICTATION.store(true, Ordering::SeqCst);
@@ -488,6 +515,7 @@ static BUBBLE_DICTATION: AtomicBool = AtomicBool::new(false);
 /// A dictation finished, failed or was cancelled: the bubble goes back to
 /// rest and the bar hides.
 pub fn end_dictation(app_handle: &AppHandle) {
+    NEXT_WAITING.store(false, Ordering::SeqCst);
     set_stage(app_handle, None);
     BUBBLE_WORK_SINCE.store(0, Ordering::SeqCst);
     if BUBBLE_DICTATION.swap(false, Ordering::SeqCst) {

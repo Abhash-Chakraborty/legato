@@ -1637,7 +1637,9 @@ impl ShortcutAction for TranscribeAction {
                                             history_id: saved_id,
                                             transform: transform_run,
                                             problem: ai_problem,
-                                            quiet,
+                                            // The next dictation may have
+                                            // started during the paste.
+                                            quiet: quiet || !is_current(session),
                                         },
                                     );
                                     // The text is out: the next dictation's

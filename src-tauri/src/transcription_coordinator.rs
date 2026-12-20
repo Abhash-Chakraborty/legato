@@ -559,9 +559,11 @@ impl TranscriptionCoordinator {
                         match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                             Ok(cmd) => cmd,
                             Err(mpsc::RecvTimeoutError::Timeout) => {
+                                let waiting = state.pending_press.is_some();
                                 if let Some(effect) = state.on_grace_expired() {
                                     run_effect(&app, &mut state, effect);
                                 }
+                                show_waiting(&app, waiting, &state);
                                 continue;
                             }
                             Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -575,17 +577,23 @@ impl TranscriptionCoordinator {
 
                     match cmd {
                         Command::Input(input) => {
+                            let waiting = state.pending_press.is_some();
                             if let Some(effect) = state.on_input(input, Instant::now()) {
                                 run_effect(&app, &mut state, effect);
                             }
+                            show_waiting(&app, waiting, &state);
                         }
                         Command::Cancel {
                             recording_was_active,
                         } => state.on_cancel(recording_was_active),
                         Command::ProcessingFinished => {
+                            let waiting = state.pending_press.is_some();
                             if let Some(effect) = state.on_processing_finished() {
                                 run_effect(&app, &mut state, effect);
                             }
+                            // A start that never opened the microphone
+                            // doesn't leave the bar getting ready.
+                            show_waiting(&app, waiting, &state);
                         }
                         Command::Finish => {
                             if let Stage::Recording(id) = &state.stage {
@@ -696,6 +704,17 @@ impl TranscriptionCoordinator {
         if self.tx.send(Command::ProcessingFinished).is_err() {
             warn!("Transcription coordinator channel closed");
         }
+    }
+}
+
+/// A press while the last dictation is still transcribed shows on the bar
+/// at once, and goes away if it's taken back, so you can tell when the next
+/// dictation starts listening. A cancel ends the dictation, bar and all.
+fn show_waiting(app: &AppHandle, was_waiting: bool, state: &CoordinatorState) {
+    let waiting = state.pending_press.is_some();
+    if waiting != was_waiting {
+        let busy = matches!(state.stage, Stage::Processing);
+        crate::overlay::set_next_waiting(app, waiting, busy);
     }
 }
 

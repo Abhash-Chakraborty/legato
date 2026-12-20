@@ -673,11 +673,17 @@ const RecordingOverlay: React.FC = () => {
   // until they scroll back down.
   const capRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
+  // Counts show and hide events. Each show reads settings before it applies
+  // its state, so a later event must win over an earlier one still reading:
+  // otherwise a dictation's "working" can land after the next one's
+  // "listening" and stay up while you talk.
+  const showSeqRef = useRef(0);
 
   useEffect(() => {
     const setupEventListeners = async () => {
       const unlistenShow = await listen("show-overlay", async (event) => {
         const overlayState = event.payload as OverlayState;
+        const seq = ++showSeqRef.current;
         // Reset synchronously before settings I/O. A fast microphone can emit
         // recording-ready while the awaits below are in flight; resetting after
         // them would overwrite that event and leave the overlay stuck arming.
@@ -727,6 +733,7 @@ const RecordingOverlay: React.FC = () => {
         } catch {
           // Keep the previous/default placement if settings can't be read.
         }
+        if (seq !== showSeqRef.current) return;
         setState(overlayState);
         if (overlayState !== "rest") setIslandOpen(false);
         if (overlayState === "transcribing" || overlayState === "processing") {
@@ -807,6 +814,7 @@ const RecordingOverlay: React.FC = () => {
       );
 
       const unlistenHide = await listen("hide-overlay", () => {
+        showSeqRef.current += 1;
         clearTimeout(hoverTimerRef.current);
         setIslandOpen(false);
         stepAside();
