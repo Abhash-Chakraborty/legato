@@ -1034,6 +1034,7 @@ pub fn run(cli_args: CliArgs) {
             commands::history::get_history_entries,
             commands::history::get_history_summary,
             commands::history::get_insights,
+            commands::history::get_meeting_insights,
             commands::history::save_history_audio,
             commands::history::get_app_icon,
             commands::audio::watch_mic_level,

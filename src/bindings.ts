@@ -1179,6 +1179,17 @@ async getInsights(range: InsightsRange) : Promise<Result<Insights, string>> {
 }
 },
 /**
+ * What Insights' Meetings tab shows for a range, from the meeting notes.
+ */
+async getMeetingInsights(range: InsightsRange) : Promise<Result<MeetingInsights, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_meeting_insights", { range }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Copies a dictation's recording to where the person chose to save it.
  */
 async saveHistoryAudio(id: number, destination: string) : Promise<Result<null, string>> {
@@ -4670,6 +4681,55 @@ timed: number; transcribe_ms: number; on_gpu: number }
  * The span Insights covers.
  */
 export type InsightsRange = "week" | "month" | "all"
+/**
+ * What Insights' Meetings tab shows for a range.
+ */
+export type MeetingInsights = { 
+/**
+ * In the range.
+ */
+current: MeetingTotals; 
+/**
+ * In the same span just before it; None for All.
+ */
+previous: MeetingTotals | null; 
+/**
+ * Every meeting kept, whatever the range.
+ */
+all_meetings: number; 
+/**
+ * The tags with the most meeting time over the chart's weeks, most
+ * first.
+ */
+topics: string[]; 
+/**
+ * Oldest first.
+ */
+weeks: MeetingWeek[]; 
+/**
+ * The people you spent the most time in meetings with in the range.
+ */
+people: MeetingPerson[] }
+/**
+ * Someone you met with, and the time you spent in meetings together.
+ */
+export type MeetingPerson = { name: string; meetings: number; ms: number }
+/**
+ * Meetings and their time.
+ */
+export type MeetingTotals = { meetings: number; ms: number }
+/**
+ * A week of the meetings chart.
+ */
+export type MeetingWeek = { 
+/**
+ * Its first day, YYYY-MM-DD; the last week ends today.
+ */
+start: string; meetings: number; ms: number; 
+/**
+ * Time under each of `MeetingInsights::topics` in order, then Other.
+ */
+topics: number[] }
 /**
  * Result of changing keyboard implementation
  */

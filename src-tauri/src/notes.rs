@@ -379,6 +379,21 @@ impl NotesManager {
         store::tags(&self.conn()?)
     }
 
+    /// Insights' Meetings tab for a range ending today.
+    pub fn meeting_insights(
+        &self,
+        range: crate::managers::history_store::InsightsRange,
+    ) -> Result<store::MeetingInsights> {
+        let rows = store::meeting_rows(&self.conn()?)?;
+        let me = get_settings(&self.app).your_name;
+        Ok(store::meeting_insights(
+            &rows,
+            range,
+            chrono::Local::now().date_naive(),
+            &me,
+        ))
+    }
+
     pub fn rename(&self, id: i64, title: &str) -> Result<()> {
         store::rename(&self.conn()?, id, title)?;
         self.changed();

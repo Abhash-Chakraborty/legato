@@ -143,11 +143,18 @@ export const NotesPage: React.FC = () => {
   useEffect(watchNotes, []);
   useEffect(watchCalls, []);
 
-  // Opened from the Legato bar or elsewhere on one note.
+  // Opened from the Legato bar or elsewhere on one note, or from Insights
+  // on a topic ("tag:Hiring"): the meetings with that tag.
   useEffect(() => {
     if (!hint) return;
     const id = Number(hint);
-    if (Number.isFinite(id)) {
+    if (hint.startsWith("tag:")) {
+      setSelectedId(null);
+      setQuery("");
+      setFilter("meeting");
+      setTag(hint.slice(4));
+      setFolder(null);
+    } else if (Number.isFinite(id)) {
       setSelectedId(id);
       setQuery("");
       setFilter("all");

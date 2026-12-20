@@ -90,6 +90,36 @@ export const Figure: React.FC<{
   );
 };
 
+/** A length of time as a big figure, "3 h 20 min", counting up in
+ *  minutes. */
+export const TimeFigure: React.FC<{ ms: number; locale: string }> = ({
+  ms,
+  locale,
+}) => {
+  const minutes = useCountUp(Math.round(ms / 60_000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const unit = (text: string) => (
+    <span className="ms-1 me-2 text-sm font-normal text-text-2">{text}</span>
+  );
+  return (
+    <div className="text-[28px] font-semibold leading-none tracking-[-0.01em] tabular-nums">
+      {h > 0 && (
+        <>
+          {h.toLocaleString(locale)}
+          {unit("h")}
+        </>
+      )}
+      {(m > 0 || h === 0) && (
+        <>
+          {m.toLocaleString(locale)}
+          {unit("min")}
+        </>
+      )}
+    </div>
+  );
+};
+
 /** A horizontal bar for a share of the whole. */
 export const ShareBar: React.FC<{ share: number; index?: number }> = ({
   share,

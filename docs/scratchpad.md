@@ -1,6 +1,6 @@
 # Home, Scratchpad and Insights
 
-Home lists your dictations with their recordings, the Scratchpad holds notes you type or dictate, and Insights counts how you dictate.
+Home lists your dictations with their recordings, the Scratchpad holds notes you type or dictate, and Insights counts how you dictate and the time you spend in meetings.
 
 ## Home
 
@@ -79,7 +79,7 @@ Pin the notes you come back to. A deleted note goes to Recently deleted with its
 
 ## Insights
 
-Insights is worked out on this PC from your dictations. Its numbers stay when you delete transcripts. Pick a range at the top: 7 days, 30 days or All.
+Insights is worked out on this PC from your dictations, and from your meeting notes on the Meetings tab. Its dictation numbers stay when you delete transcripts. Pick a range at the top: 7 days, 30 days or All.
 
 **Usage**
 
@@ -98,5 +98,12 @@ Insights is worked out on this PC from your dictations. Its numbers stay when yo
 - **Suggested words**: terms the model wrote more than one way in the last 30 days. Add one and every version comes out the same.
 
 **Accuracy & speed** compares the speech models you've used: words and dictations, how long each takes to transcribe once you stop speaking, how much ran on the GPU, the average time to paste, and fixes per 1,000 words. Use switches to another model.
+
+**Meetings** shows while Notes is on, worked out from your meeting notes on this PC. Voice memos don't count, and neither does a meeting whose summary calls it a memo.
+
+- **Meetings**: the time you spent in meetings and how many there were, with the change from the previous 7 or 30 days.
+- **Meeting time by topic**: a bar for each of the last 4 weeks (up to a year of weeks under All), split by your notes' tags. The four tags with the most time get a colour each and the rest go under Other. A meeting with two of those tags counts under the one with more time. Point at a bar for its week, time and topics.
+- **Most time with**: the five people you spent the most meeting time with in the range, from the calendar invite, the call window and the voices you named. You aren't counted once Settings › General › Your name is set.
+- **Topics**: each topic's time over the same weeks. Click one to see its meetings in Notes.
 
 Settings › Features › Insights hides the page.

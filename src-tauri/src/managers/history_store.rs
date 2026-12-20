@@ -1557,6 +1557,15 @@ impl InsightsRange {
             InsightsRange::All => "'0000-00-00'",
         }
     }
+
+    /// Days the range covers, ending today; None for All.
+    pub fn days(self) -> Option<i64> {
+        match self {
+            InsightsRange::Week => Some(7),
+            InsightsRange::Month => Some(30),
+            InsightsRange::All => None,
+        }
+    }
 }
 
 /// One day's totals, for the charts.

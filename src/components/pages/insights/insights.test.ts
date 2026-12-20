@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
-import type { InsightsApp, InsightsDay } from "@/bindings";
+import type { InsightsApp, InsightsDay, MeetingWeek } from "@/bindings";
 import {
   busiestHour,
   byCategory,
   change,
   heatLevel,
   heatWeeks,
+  labelledWeek,
   rangeStart,
   speedTrend,
   split,
   streak,
   sum,
   topApps,
+  topicTotals,
   weeklySpeed,
   wordBars,
   wpm,
@@ -169,6 +171,32 @@ assert.deepEqual([0, 1, 249, 250, 500, 750].map(heatLevel), [0, 1, 1, 2, 3, 4]);
   hours[9] = 12;
   assert.deepEqual(busiestHour(hours), { hour: 16, dictations: 41 });
   assert.equal(busiestHour(Array(24).fill(0)), null);
+}
+
+// Meeting time per topic over the chart, Other last.
+{
+  const week = (topics: number[]): MeetingWeek => ({
+    start: "2026-10-11",
+    meetings: topics.filter(Boolean).length,
+    ms: topics.reduce((a, b) => a + b, 0),
+    topics,
+  });
+  assert.deepEqual(
+    topicTotals([week([60, 0, 10]), week([0, 30, 5]), week([0, 0, 0])], 2),
+    [60, 30, 15],
+  );
+  assert.deepEqual(topicTotals([], 1), [0, 0]);
+}
+
+// Dates under the meetings chart: all of four weeks, about six of a year.
+{
+  assert.deepEqual(
+    [0, 1, 2, 3].map((i) => labelledWeek(i, 4)),
+    [true, true, true, true],
+  );
+  const year = Array.from({ length: 52 }, (_, i) => labelledWeek(i, 52));
+  assert.equal(year[51], true);
+  assert.equal(year.filter(Boolean).length, 6);
 }
 
 console.log("insights tests passed");

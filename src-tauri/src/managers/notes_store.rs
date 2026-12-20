@@ -3,9 +3,11 @@
 //! it with files and events.
 
 use anyhow::{anyhow, Result};
+use chrono::{Duration, NaiveDate};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::collections::HashMap;
 
 use crate::document::{self, Block, Run};
 use crate::notes_rules::{clock, NoteOutline, NotesSummary};
@@ -1886,6 +1888,267 @@ fn blocks(
     out
 }
 
+// ----------------------------------------------------------- Insights
+
+/// A finished meeting, as Insights' Meetings tab counts it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MeetingRow {
+    /// The local day it started.
+    pub day: NaiveDate,
+    pub duration_ms: i64,
+    pub tags: Vec<String>,
+    pub attendees: Vec<String>,
+    pub seen: Option<Vec<String>>,
+    /// Names given to its voices.
+    pub voices: Vec<String>,
+}
+
+/// Every finished meeting, oldest first: notes recorded as meetings that
+/// the summary didn't call a memo. Voice memos aren't meetings.
+pub fn meeting_rows(conn: &Connection) -> Result<Vec<MeetingRow>> {
+    let mut tags: HashMap<i64, Vec<String>> = HashMap::new();
+    let mut stmt = conn.prepare("SELECT note_id, tag FROM note_tag ORDER BY tag COLLATE NOCASE")?;
+    for row in stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
+        let (id, tag) = row?;
+        tags.entry(id).or_default().push(tag);
+    }
+    let mut voices: HashMap<i64, Vec<String>> = HashMap::new();
+    let mut stmt = conn.prepare("SELECT note_id, name FROM note_speaker ORDER BY speaker")?;
+    for row in stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
+        let (id, name) = row?;
+        voices.entry(id).or_default().push(name);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT id, date(started_at, 'unixepoch', 'localtime'), duration_ms, outline, attendees,
+            seen
+         FROM note
+         WHERE kind = 'meeting' AND status <> 'recording' AND duration_ms > 0
+         ORDER BY started_at, id",
+    )?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, Option<String>>(5)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut out = Vec::with_capacity(rows.len());
+    for (id, day, duration_ms, outline, attendees, seen) in rows {
+        let Ok(day) = NaiveDate::parse_from_str(&day, "%Y-%m-%d") else {
+            continue;
+        };
+        let kind = outline
+            .and_then(|o| serde_json::from_str::<NoteOutline>(&o).ok())
+            .and_then(|o| o.kind);
+        if kind.as_deref() == Some("memo") {
+            continue;
+        }
+        out.push(MeetingRow {
+            day,
+            duration_ms,
+            tags: tags.remove(&id).unwrap_or_default(),
+            attendees: attendees
+                .and_then(|a| serde_json::from_str(&a).ok())
+                .unwrap_or_default(),
+            seen: seen.and_then(|s| serde_json::from_str(&s).ok()),
+            voices: voices.remove(&id).unwrap_or_default(),
+        });
+    }
+    Ok(out)
+}
+
+/// Meetings and their time.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct MeetingTotals {
+    pub meetings: i64,
+    pub ms: i64,
+}
+
+/// A week of the meetings chart.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct MeetingWeek {
+    /// Its first day, YYYY-MM-DD; the last week ends today.
+    pub start: String,
+    pub meetings: i64,
+    pub ms: i64,
+    /// Time under each of `MeetingInsights::topics` in order, then Other.
+    pub topics: Vec<i64>,
+}
+
+/// Someone you met with, and the time you spent in meetings together.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct MeetingPerson {
+    pub name: String,
+    pub meetings: i64,
+    pub ms: i64,
+}
+
+/// What Insights' Meetings tab shows for a range.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct MeetingInsights {
+    /// In the range.
+    pub current: MeetingTotals,
+    /// In the same span just before it; None for All.
+    pub previous: Option<MeetingTotals>,
+    /// Every meeting kept, whatever the range.
+    pub all_meetings: i64,
+    /// The tags with the most meeting time over the chart's weeks, most
+    /// first.
+    pub topics: Vec<String>,
+    /// Oldest first.
+    pub weeks: Vec<MeetingWeek>,
+    /// The people you spent the most time in meetings with in the range.
+    pub people: Vec<MeetingPerson>,
+}
+
+pub const MEETING_TOPICS_SHOWN: usize = 4;
+pub const MEETING_PEOPLE_SHOWN: usize = 5;
+/// Weeks the chart shows for 7 and 30 days, and at least for All.
+const MEETING_WEEKS: i64 = 4;
+/// At most a year of weeks for All.
+const MEETING_WEEKS_MAX: i64 = 52;
+
+fn meeting_totals<'a>(rows: impl Iterator<Item = &'a MeetingRow>) -> MeetingTotals {
+    rows.fold(MeetingTotals::default(), |t, r| MeetingTotals {
+        meetings: t.meetings + 1,
+        ms: t.ms + r.duration_ms,
+    })
+}
+
+/// The Meetings tab's numbers from `meeting_rows`, for a range ending
+/// `today`. `me` is the person who recorded (Settings' your name); they
+/// aren't among the people, and neither are the transcript's labels.
+pub fn meeting_insights(
+    rows: &[MeetingRow],
+    range: crate::managers::history_store::InsightsRange,
+    today: NaiveDate,
+    me: &str,
+) -> MeetingInsights {
+    fn between(r: &MeetingRow, from: Option<NaiveDate>, to: NaiveDate) -> bool {
+        r.day <= to && !matches!(from, Some(f) if r.day < f)
+    }
+    let day = |n: i64| today - Duration::days(n);
+    let span = range.days();
+    let start = span.map(|n| day(n - 1));
+    let in_range: Vec<&MeetingRow> = rows.iter().filter(|r| between(r, start, today)).collect();
+    let previous = span.map(|n| {
+        meeting_totals(
+            rows.iter()
+                .filter(|r| between(r, Some(day(2 * n - 1)), day(n))),
+        )
+    });
+
+    // Weeks end on today's weekday, like Words by week.
+    let count = match (span, rows.iter().map(|r| r.day).min()) {
+        (None, Some(first)) => {
+            ((today - first).num_days() / 7 + 1).clamp(MEETING_WEEKS, MEETING_WEEKS_MAX)
+        }
+        _ => MEETING_WEEKS,
+    };
+    let chart_start = day(7 * count - 1);
+    let charted: Vec<&MeetingRow> = rows
+        .iter()
+        .filter(|r| between(r, Some(chart_start), today))
+        .collect();
+
+    // Topics: the tags with the most time, spelled as first seen. A
+    // meeting with two of them counts under the one with more.
+    let mut tag_ms: Vec<(String, i64)> = Vec::new();
+    for r in &charted {
+        for tag in &r.tags {
+            match tag_ms.iter_mut().find(|(t, _)| t.eq_ignore_ascii_case(tag)) {
+                Some((_, ms)) => *ms += r.duration_ms,
+                None => tag_ms.push((tag.clone(), r.duration_ms)),
+            }
+        }
+    }
+    tag_ms.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
+    let topics: Vec<String> = tag_ms
+        .into_iter()
+        .take(MEETING_TOPICS_SHOWN)
+        .map(|(t, _)| t)
+        .collect();
+    let topic_of = |r: &MeetingRow| {
+        topics
+            .iter()
+            .position(|t| r.tags.iter().any(|tag| tag.eq_ignore_ascii_case(t)))
+            .unwrap_or(topics.len())
+    };
+    let weeks = (0..count)
+        .map(|i| {
+            let end = day(7 * (count - 1 - i));
+            let from = end - Duration::days(6);
+            let mut week = MeetingWeek {
+                start: from.format("%Y-%m-%d").to_string(),
+                topics: vec![0; topics.len() + 1],
+                ..Default::default()
+            };
+            for r in charted.iter().filter(|r| between(r, Some(from), end)) {
+                week.meetings += 1;
+                week.ms += r.duration_ms;
+                week.topics[topic_of(r)] += r.duration_ms;
+            }
+            week
+        })
+        .collect();
+
+    // People: who was invited, seen in the call or named as a voice. The
+    // same person under a shorter name in another meeting is one person.
+    let mut people: Vec<MeetingPerson> = Vec::new();
+    for r in &in_range {
+        let groups = crate::notes_rules::people_groups(
+            &r.attendees,
+            r.seen.as_deref(),
+            &r.voices,
+            &NoteOutline::default(),
+            me,
+        );
+        for name in groups.attended.iter().chain(&groups.invited) {
+            match people
+                .iter_mut()
+                .find(|p| crate::notes_rules::same_person(&p.name, name))
+            {
+                Some(p) => {
+                    p.meetings += 1;
+                    p.ms += r.duration_ms;
+                    let letters = |s: &str| s.chars().filter(|c| c.is_alphabetic()).count();
+                    if letters(name) > letters(&p.name) && !name.contains('.') {
+                        p.name = name.clone();
+                    }
+                }
+                None => people.push(MeetingPerson {
+                    name: name.clone(),
+                    meetings: 1,
+                    ms: r.duration_ms,
+                }),
+            }
+        }
+    }
+    people.sort_by(|a, b| {
+        b.ms.cmp(&a.ms)
+            .then_with(|| b.meetings.cmp(&a.meetings))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    people.truncate(MEETING_PEOPLE_SHOWN);
+
+    MeetingInsights {
+        current: meeting_totals(in_range.iter().copied()),
+        previous,
+        all_meetings: rows.len() as i64,
+        topics,
+        weeks,
+        people,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2656,5 +2919,192 @@ mod tests {
             )
             .unwrap();
         assert_eq!(voice, Some(7));
+    }
+
+    fn finished(conn: &Connection, kind: NoteKind, minutes: i64) -> Note {
+        let note = create(
+            conn,
+            &NewNote {
+                title: "Call",
+                kind,
+                app: None,
+                app_path: None,
+                microphone: None,
+                system_audio: None,
+                started_at: 1_760_700_000,
+            },
+        )
+        .unwrap();
+        finish_recording(conn, note.id, minutes * 60_000, None, 0).unwrap();
+        set_status(conn, note.id, NoteStatus::Ready).unwrap();
+        note
+    }
+
+    #[test]
+    fn meeting_rows_leave_out_memos_and_recordings() {
+        let conn = db();
+        let call = finished(&conn, NoteKind::Meeting, 30);
+        add_tag(&conn, call.id, "Hiring").unwrap();
+        set_attendees(&conn, call.id, &["Priya Shah".to_string()]).unwrap();
+        name_speaker(&conn, call.id, 2, "Sam Lee").unwrap();
+        finished(&conn, NoteKind::Memo, 5);
+        // A meeting recording the summary called a memo isn't a meeting.
+        let aloud = finished(&conn, NoteKind::Meeting, 10);
+        set_outline(
+            &conn,
+            aloud.id,
+            &NoteOutline {
+                kind: Some("memo".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        // Still recording: no length yet.
+        meeting(&conn);
+
+        let rows = meeting_rows(&conn).unwrap();
+        assert_eq!(rows.len(), 1);
+        let r = &rows[0];
+        assert_eq!(r.duration_ms, 30 * 60_000);
+        assert_eq!(r.tags, vec!["Hiring"]);
+        assert_eq!(r.attendees, vec!["Priya Shah"]);
+        assert_eq!(r.seen, Some(Vec::new()));
+        assert_eq!(r.voices, vec!["Sam Lee"]);
+        let local = chrono::DateTime::from_timestamp(1_760_700_000, 0)
+            .unwrap()
+            .with_timezone(&chrono::Local)
+            .date_naive();
+        assert_eq!(r.day, local);
+    }
+
+    fn row(
+        day: &str,
+        minutes: i64,
+        tags: &[&str],
+        attendees: &[&str],
+        seen: Option<&[&str]>,
+        voices: &[&str],
+    ) -> MeetingRow {
+        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        MeetingRow {
+            day: NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap(),
+            duration_ms: minutes * 60_000,
+            tags: names(tags),
+            attendees: names(attendees),
+            seen: seen.map(names),
+            voices: names(voices),
+        }
+    }
+
+    #[test]
+    fn meeting_insights_count_time_topics_and_people() {
+        use crate::managers::history_store::InsightsRange;
+        let today = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        let me = "Abhash Chakraborty";
+        let rows = vec![
+            row("2026-11-30", 20, &[], &["Priya"], None, &[]),
+            row("2026-12-10", 45, &["Infra"], &["Sam"], None, &["Speaker 2"]),
+            row(
+                "2026-12-15",
+                30,
+                &["infra", "Hiring"],
+                &["Sam Lee"],
+                None,
+                &["You"],
+            ),
+            row(
+                "2026-12-19",
+                60,
+                &["Hiring"],
+                &["Priya Shah", "Abhash Chakraborty"],
+                Some(&[]),
+                &["Priya"],
+            ),
+        ];
+
+        let week = meeting_insights(&rows, InsightsRange::Week, today, me);
+        assert_eq!(
+            week.current,
+            MeetingTotals {
+                meetings: 2,
+                ms: 90 * 60_000
+            }
+        );
+        assert_eq!(
+            week.previous,
+            Some(MeetingTotals {
+                meetings: 1,
+                ms: 45 * 60_000
+            })
+        );
+        assert_eq!(week.all_meetings, 4);
+
+        let month = meeting_insights(&rows, InsightsRange::Month, today, me);
+        assert_eq!(month.current.meetings, 4);
+        assert_eq!(month.previous, Some(MeetingTotals::default()));
+        // Hiring has 90 minutes, Infra (spelled as first seen) 75. The
+        // meeting with both counts under Hiring.
+        assert_eq!(month.topics, vec!["Hiring", "Infra"]);
+        let starts: Vec<&str> = month.weeks.iter().map(|w| w.start.as_str()).collect();
+        assert_eq!(
+            starts,
+            vec!["2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"]
+        );
+        let m = 60_000;
+        assert_eq!(month.weeks[0].topics, vec![0, 0, 0]);
+        assert_eq!(month.weeks[1].topics, vec![0, 0, 20 * m]);
+        assert_eq!(month.weeks[2].topics, vec![0, 45 * m, 0]);
+        assert_eq!(month.weeks[3].topics, vec![90 * m, 0, 0]);
+        assert_eq!(month.weeks[3].meetings, 2);
+        assert_eq!(month.weeks[3].ms, 90 * m);
+        // You and the transcript's labels aren't people; a first name in
+        // one meeting and the full name in another are one person.
+        assert_eq!(
+            month.people,
+            vec![
+                MeetingPerson {
+                    name: "Priya Shah".into(),
+                    meetings: 2,
+                    ms: 80 * m
+                },
+                MeetingPerson {
+                    name: "Sam Lee".into(),
+                    meetings: 2,
+                    ms: 75 * m
+                },
+            ]
+        );
+
+        let all = meeting_insights(&rows, InsightsRange::All, today, me);
+        assert_eq!(all.previous, None);
+        assert_eq!(all.current.meetings, 4);
+        assert_eq!(all.weeks.len(), 4);
+    }
+
+    #[test]
+    fn meeting_insights_fold_small_topics_and_keep_five_people() {
+        use crate::managers::history_store::InsightsRange;
+        let today = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        let tags = ["A", "B", "C", "D", "E", "F"];
+        let people = ["Ana", "Ben", "Cho", "Dev", "Eli", "Fay"];
+        let rows: Vec<MeetingRow> = tags
+            .iter()
+            .zip(people)
+            .enumerate()
+            .map(|(i, (tag, who))| row("2026-12-18", 60 - i as i64, &[*tag], &[who], None, &[]))
+            .collect();
+        let got = meeting_insights(&rows, InsightsRange::Week, today, "");
+        assert_eq!(got.topics, vec!["A", "B", "C", "D"]);
+        let last = got.weeks.last().unwrap();
+        assert_eq!(last.topics[4], (55 + 56) * 60_000);
+        let names: Vec<&str> = got.people.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["Ana", "Ben", "Cho", "Dev", "Eli"]);
+
+        // A year of meetings shows at most 52 weeks under All.
+        let old = vec![row("2020-01-01", 30, &[], &[], None, &[])];
+        let got = meeting_insights(&old, InsightsRange::All, today, "");
+        assert_eq!(got.weeks.len(), 52);
+        assert_eq!(got.current.meetings, 1);
+        assert!(got.weeks.iter().all(|w| w.meetings == 0));
     }
 }

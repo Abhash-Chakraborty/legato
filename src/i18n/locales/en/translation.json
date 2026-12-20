@@ -3674,7 +3674,8 @@
     "tabs": {
       "usage": "Usage",
       "habits": "Habits",
-      "accuracy": "Accuracy & speed"
+      "accuracy": "Accuracy & speed",
+      "meetings": "Meetings"
     },
     "countedSince": "Filler words and snippets are counted from {{date}}.",
     "words": {
@@ -3803,6 +3804,46 @@
       "window": "Last 30 days",
       "help": "Terms the model wrote more than one way. Add one and every version comes out the same.",
       "none": "Nothing to suggest. When the model writes a term two ways, it shows up here."
+    },
+    "meetings": {
+      "title": "Meetings",
+      "subtitle": "Computed on this PC from the meetings in Notes. Voice memos aren't counted.",
+      "time": "in meetings",
+      "count_one": "meeting",
+      "count_other": "meetings",
+      "allTime_one": "{{count}} meeting in Notes",
+      "allTime_other": "{{count}} meetings in Notes",
+      "chart": {
+        "title": "Meeting time by topic",
+        "window_one": "Last {{count}} week",
+        "window_other": "Last {{count}} weeks",
+        "weekBar_one": "Week of {{day}}: {{time}} in {{count}} meeting",
+        "weekBar_other": "Week of {{day}}: {{time}} in {{count}} meetings",
+        "weekNone": "Week of {{day}}: no meetings",
+        "weekTopics": "{{week}} ({{topics}})",
+        "topicTime": "{{topic}} {{time}}",
+        "other": "Other"
+      },
+      "topics": {
+        "title": "Topics",
+        "help": "Topics are your notes' tags. A meeting with two counts under the one with more time.",
+        "none": "None of these meetings has a tag yet. Notes tags a meeting when it writes the summary, or add one yourself.",
+        "open": "Show {{topic}} meetings in Notes",
+        "openNotes": "Open Notes"
+      },
+      "people": {
+        "title": "Most time with",
+        "meetings_one": "{{count}} meeting",
+        "meetings_other": "{{count}} meetings",
+        "none": "No one is named in these meetings. People from the calendar invite, the call window and voices you name in Notes show up here.",
+        "noName": "Set your name so you aren't counted among them.",
+        "setName": "Set your name"
+      },
+      "empty": {
+        "title": "No meetings in this range",
+        "body": "Record a meeting in Notes and its time, topics and people show up here.",
+        "open": "Open Notes"
+      }
     }
   },
   "setup": {

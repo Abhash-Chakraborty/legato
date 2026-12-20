@@ -4,8 +4,10 @@ use crate::managers::{
         HistoryManager, HistoryQuery, HistorySummary, Insights, InsightsRange, PaginatedHistory,
     },
     model::ModelManager,
+    notes_store::MeetingInsights,
     transcription::TranscriptionManager,
 };
+use crate::notes::NotesManager;
 use base64::Engine;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -40,6 +42,16 @@ pub async fn get_insights(
     range: InsightsRange,
 ) -> Result<Insights, String> {
     history_manager.insights(range).map_err(|e| e.to_string())
+}
+
+/// What Insights' Meetings tab shows for a range, from the meeting notes.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_meeting_insights(
+    notes: State<'_, Arc<NotesManager>>,
+    range: InsightsRange,
+) -> Result<MeetingInsights, String> {
+    notes.meeting_insights(range).map_err(|e| e.to_string())
 }
 
 /// Copies a dictation's recording to where the person chose to save it.

@@ -1,4 +1,9 @@
-import type { InsightsApp, InsightsDay, InsightsRange } from "@/bindings";
+import type {
+  InsightsApp,
+  InsightsDay,
+  InsightsRange,
+  MeetingWeek,
+} from "@/bindings";
 
 /** Days each range covers, ending today; All has no start. */
 export const RANGE_DAYS: Record<InsightsRange, number | null> = {
@@ -236,4 +241,19 @@ export const busiestHour = (
     if (n > 0 && (best < 0 || n > hours[best])) best = h;
   });
   return best < 0 ? null : { hour: best, dictations: hours[best] };
+};
+
+/** Each topic's meeting time over the chart's weeks, then Other's. */
+export const topicTotals = (weeks: MeetingWeek[], topics: number): number[] =>
+  weeks.reduce(
+    (totals, w) => totals.map((v, i) => v + (w.topics[i] ?? 0)),
+    Array<number>(topics + 1).fill(0),
+  );
+
+/** Which of `count` weeks get a date under the chart: every one of a few,
+ *  about six of many, always the last. */
+export const labelledWeek = (i: number, count: number): boolean => {
+  if (count <= 8) return true;
+  const step = Math.ceil(count / 6);
+  return (count - 1 - i) % step === 0;
 };
