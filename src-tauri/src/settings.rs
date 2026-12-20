@@ -1014,6 +1014,11 @@ pub struct AppSettings {
     /// meetings recognise them.
     #[serde(default = "default_true")]
     pub notes_remember_voices: bool,
+    /// While a meeting's note records, keeps a picture of the call window
+    /// each time what's shared there changes. Off to start with, since it
+    /// captures the screen on its own.
+    #[serde(default)]
+    pub notes_capture_slides: bool,
     /// Days a note keeps its audio; 0 keeps it for good. The transcript,
     /// summary and the rest stay either way. Settings saved before this
     /// existed keep audio for good, so an update deletes nothing unasked.
@@ -1778,6 +1783,7 @@ pub fn get_default_settings() -> AppSettings {
         your_name: String::new(),
         notes_speakers: true,
         notes_remember_voices: true,
+        notes_capture_slides: false,
         notes_audio_keep_days: 90,
         notes_folder: None,
         ai_task_models: AiTaskModels::default(),

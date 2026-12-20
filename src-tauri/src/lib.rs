@@ -39,6 +39,7 @@ mod mcp_rules;
 mod mic_rules;
 mod note_copies;
 mod note_shots;
+mod note_slides;
 mod notes;
 mod notes_panel;
 mod notes_rules;
@@ -54,6 +55,7 @@ mod settings;
 mod setup;
 mod shortcut;
 mod signal_handle;
+mod slides_rules;
 mod snippet_rules;
 mod speakers;
 mod spelling;
@@ -1181,6 +1183,7 @@ pub fn run(cli_args: CliArgs) {
             commands::notes::list_voices,
             commands::notes::forget_voice,
             commands::notes::change_notes_remember_voices_setting,
+            commands::notes::change_notes_capture_slides_setting,
             commands::notes::change_notes_audio_keep_days_setting,
             commands::notes::change_notes_folder_setting,
             commands::notes::note_folder_suggestions,

@@ -66,6 +66,14 @@ While a note records, the camera button takes a screenshot of the whole screen t
 
 A note with a screenshot is kept even when nothing was said. Screenshots stay on this PC with the note's audio; they aren't synced to your phone. Deleting the note deletes them. Legato's own bar, bubble and Notes panel aren't in a screenshot while Hide from screenshots and screen sharing is on.
 
+### Shared slides
+
+Settings › Context & calls › Capture shared slides takes these screenshots for you when someone shares slides in a call. It's off until you turn it on, because it looks at your screen on its own.
+
+While a meeting's note records, Legato looks at the call's window every 3 seconds, and only that window: the Teams, Zoom, Slack, Discord, WhatsApp or Telegram window with the call, or the browser window whose tab in front is Meet, Teams or Zoom. When what it shows changes and then holds still, Legato reads the part that changed. With at least 12 words there, it keeps a picture of the call window, timed to when the slide came up. Faces, video and a slide that was already kept are skipped. It keeps at most one every 10 seconds, and 200 per note.
+
+These pictures are kept like the ones you take: they sit in the transcript, show in the summary, and their words tell the summary what was shown. Nothing is captured while the note is paused, while another window covers the call, or when Legato can't tell which window is the call, as when the call is minimised. Legato's own windows stay out of the pictures while Hide from screenshots and screen sharing is on.
+
 ## Telling voices apart
 
 A meeting's lines can each get the voice that said them: Speaker 1, Speaker 2, or a name you give. This needs the speaker model (NVIDIA Streaming Sortformer, about 139 MB, run on your PC). Your first meeting downloads it, or download it in Settings › Context & calls › Speaker model. Tell speakers apart turns the feature off.

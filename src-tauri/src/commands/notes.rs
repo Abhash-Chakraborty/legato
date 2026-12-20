@@ -591,6 +591,18 @@ pub fn change_notes_speakers_setting(app: AppHandle, enabled: bool) -> Result<()
     Ok(())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn change_notes_capture_slides_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = get_settings(&app);
+    settings.notes_capture_slides = enabled;
+    write_settings(&app, settings);
+    if enabled {
+        notes::capture_slides_turned_on(&app);
+    }
+    Ok(())
+}
+
 /// Hides the "Let people know you're recording" reminder for good.
 #[tauri::command]
 #[specta::specta]

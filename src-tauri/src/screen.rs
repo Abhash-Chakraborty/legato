@@ -98,7 +98,12 @@ fn lock() -> std::sync::MutexGuard<'static, Option<Seen>> {
 }
 
 #[cfg(not(windows))]
-fn lower_priority() {}
+pub fn lower_priority() {}
+
+#[cfg(not(windows))]
+pub fn window_in_view(_window: isize) -> bool {
+    false
+}
 
 #[cfg(not(windows))]
 pub fn grab_pointer_screen() -> Result<Frame> {
@@ -115,9 +120,10 @@ pub fn recognise(_frame: &Frame) -> Result<String> {
     Err(anyhow!("Text recognition needs Windows"))
 }
 
-/// Reading a window never competes with the dictation it's for.
+/// Reading a window never competes with the dictation it's for, nor the
+/// recording a note's slides come from.
 #[cfg(windows)]
-fn lower_priority() {
+pub fn lower_priority() {
     use windows::Win32::System::Threading::{
         GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
     };
@@ -193,6 +199,39 @@ pub fn grab_window(window: isize) -> Result<Frame> {
             area.bottom = area.bottom.min(screen.bottom);
         }
         grab_area(area)
+    }
+}
+
+/// Whether a window shows on screen with nothing over its middle and the
+/// points halfway to its corners, so grabbing its place on the screen
+/// gets the window and not another one in front of it.
+#[cfg(windows)]
+pub fn window_in_view(window: isize) -> bool {
+    use std::ffi::c_void;
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetWindowRect, IsIconic, IsWindowVisible, WindowFromPoint, GA_ROOT,
+    };
+
+    let hwnd = HWND(window as *mut c_void);
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return false;
+        }
+        let mut area = RECT::default();
+        if GetWindowRect(hwnd, &mut area).is_err() {
+            return false;
+        }
+        let (width, height) = (area.right - area.left, area.bottom - area.top);
+        if width <= 0 || height <= 0 {
+            return false;
+        }
+        crate::slides_rules::view_points(area.left, area.top, width, height)
+            .iter()
+            .all(|&(x, y)| {
+                let top = WindowFromPoint(POINT { x, y });
+                !top.0.is_null() && GetAncestor(top, GA_ROOT) == hwnd
+            })
     }
 }
 

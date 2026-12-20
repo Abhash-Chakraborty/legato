@@ -72,6 +72,24 @@ pub fn take(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Keeps a picture of a shared slide in the note, as a screenshot taken by
+/// hand is kept, with the words already read on it.
+pub fn keep(
+    app: &AppHandle,
+    note_id: i64,
+    at_ms: i64,
+    frame: &Frame,
+    text: &str,
+) -> Result<NoteShot> {
+    let shot = save(app, note_id, at_ms, frame)?;
+    let m = manager(app);
+    if !text.is_empty() {
+        store::set_shot_text(&m.conn()?, shot.id, text)?;
+    }
+    m.changed();
+    Ok(shot)
+}
+
 /// Encodes the frame, writes it beside the note's audio and saves its row.
 fn save(app: &AppHandle, note_id: i64, at_ms: i64, frame: &Frame) -> Result<NoteShot> {
     let (bytes, ext, size) = encode(frame)?;

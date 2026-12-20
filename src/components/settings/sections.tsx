@@ -87,6 +87,7 @@ import {
   WatchedAppsRow,
 } from "./calls/CallSettings";
 import {
+  CaptureSlidesRow,
   KeepAudioRow,
   RememberVoicesRow,
   SavedVoicesRow,
@@ -1253,6 +1254,14 @@ export const buildSections = (
               "settings.calls.keepAudio.help",
             ],
             render: () => <KeepAudioRow />,
+          },
+          {
+            id: "capture-slides",
+            searchKeys: [
+              "settings.calls.captureSlides.title",
+              "settings.calls.captureSlides.help",
+            ],
+            render: () => <CaptureSlidesRow />,
           },
         ],
       },

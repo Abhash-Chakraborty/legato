@@ -155,6 +155,24 @@ export const RememberVoicesRow: React.FC = () => {
   );
 };
 
+/** Whether a meeting's note keeps the slides shared in the call window.
+ *  Off to start with: it captures the screen on its own. */
+export const CaptureSlidesRow: React.FC = () => {
+  const { t } = useTranslation();
+  const { settings, updateSetting, isUpdating } = useSettings();
+  return (
+    <ToggleSwitch
+      checked={settings?.notes_capture_slides ?? false}
+      onChange={(on) => updateSetting("notes_capture_slides", on)}
+      isUpdating={isUpdating("notes_capture_slides")}
+      label={t("settings.calls.captureSlides.title")}
+      description={t("settings.calls.captureSlides.help")}
+      descriptionMode="inline"
+      grouped
+    />
+  );
+};
+
 const KEEP_DAYS = [0, 365, 90, 30, 7];
 
 /** How long notes keep their audio; the transcript stays either way. */

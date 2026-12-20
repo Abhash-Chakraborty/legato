@@ -227,6 +227,19 @@ fn changed(app: &AppHandle) {
     let _ = CallsChanged { state: state(app) }.emit(app);
 }
 
+/// The call going on now, with the browser it's in when it's in a tab
+/// (by executable), for finding its window.
+pub fn live_call() -> Option<(CallApp, Option<String>)> {
+    let st = lock();
+    let call = st.live.last()?.app;
+    let browser = st
+        .call_browser
+        .as_ref()
+        .filter(|(_, c)| *c == call)
+        .map(|(exe, _)| exe.clone());
+    Some((call, browser))
+}
+
 fn save_calls(app: &AppHandle, edit: impl FnOnce(&mut CallSettings)) {
     let mut settings = get_settings(app);
     edit(&mut settings.calls);

@@ -4,7 +4,7 @@ Legato turns speech into text on your PC. This page covers what stays there, wha
 
 ## What stays on your PC
 
-- **Your screen.** With Use words on screen on, the window you dictate into is read once per dictation by Windows' own text recognition, on this PC. The picture is dropped at once; only names and terms are kept, until the dictation is pasted.
+- **Your screen.** With Use words on screen on, the window you dictate into is read once per dictation by Windows' own text recognition, on this PC. The picture is dropped at once; only names and terms are kept, until the dictation is pasted. With Capture shared slides on (Settings › Context & calls, off to start with), the call's window is looked at every 3 seconds while a meeting's note records, and a picture of it is kept with the note when a new slide is shared. Only the call window is captured, those pictures never leave this PC, and they go when the note does. See [Shared slides](notes.md#shared-slides).
 - **Your voice.** Recording, voice detection and the speech model all run on this PC. Audio is never sent to an AI provider or any other service.
 - **What you said.** Dictations, notes, transcripts, your Dictionary, snippets and the Scratchpad live in files on this PC.
 - **Speakers.** The speaker model that tells voices apart in Notes runs on this PC. When you name a speaker, the 8-second clip Legato keeps of their voice is never synced or sent anywhere.

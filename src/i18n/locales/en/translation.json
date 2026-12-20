@@ -1110,6 +1110,10 @@
           "7": "1 week"
         }
       },
+      "captureSlides": {
+        "title": "Capture shared slides",
+        "help": "While a meeting's note records, takes a picture of the call window each time what's shared there changes, and keeps it with the note on this PC."
+      },
       "openNote": {
         "title": "Open the note when it's ready",
         "help": "Opens Notes with the summary when processing finishes."

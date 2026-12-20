@@ -2755,6 +2755,14 @@ async changeNotesRememberVoicesSetting(enabled: boolean) : Promise<Result<null, 
     else return { status: "error", error: e  as any };
 }
 },
+async changeNotesCaptureSlidesSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_notes_capture_slides_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeNotesAudioKeepDaysSetting(days: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_notes_audio_keep_days_setting", { days }) };
@@ -4422,6 +4430,12 @@ notes_speakers?: boolean;
  * meetings recognise them.
  */
 notes_remember_voices?: boolean; 
+/**
+ * While a meeting's note records, keeps a picture of the call window
+ * each time what's shared there changes. Off to start with, since it
+ * captures the screen on its own.
+ */
+notes_capture_slides?: boolean; 
 /**
  * Days a note keeps its audio; 0 keeps it for good. The transcript,
  * summary and the rest stay either way. Settings saved before this

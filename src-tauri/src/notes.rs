@@ -1523,6 +1523,14 @@ pub fn start(app: &AppHandle, options: StartNotes) -> Result<Note> {
     spawn_speaker_passes(app, note.id, meeting, Arc::clone(&shared));
     if meeting {
         spawn_call_people(app, note.id, Arc::clone(&shared));
+        if settings.notes_capture_slides {
+            spawn_slide_watch(
+                app,
+                note.id,
+                app_info.as_ref().map(|a| a.exe_path.clone()),
+                Arc::clone(&shared),
+            );
+        }
     }
     *slot = Some(Session {
         info,
@@ -1883,6 +1891,45 @@ fn spawn_call_people(app: &AppHandle, note_id: i64, shared: Arc<Shared>) {
                     }
                 }
             }
+        });
+}
+
+/// Capture shared slides was turned on: a meeting recording now starts
+/// keeping its slides.
+pub fn capture_slides_turned_on(app: &AppHandle) {
+    let found = lock(&SESSION)
+        .as_ref()
+        .filter(|s| s.info.kind == NoteKind::Meeting)
+        .map(|s| (s.info.note_id, Arc::clone(&s.shared)));
+    let Some((note_id, shared)) = found else {
+        return;
+    };
+    let recorded = manager(app)
+        .get(note_id)
+        .ok()
+        .flatten()
+        .and_then(|n| n.app_path);
+    spawn_slide_watch(app, note_id, recorded, shared);
+}
+
+/// While a meeting records with Settings › Context & calls › Capture
+/// shared slides on, keeps the slides shared in the call window. The
+/// thread sleeps between looks, and ends with the recording or when the
+/// setting is turned off.
+fn spawn_slide_watch(app: &AppHandle, note_id: i64, recorded: Option<String>, shared: Arc<Shared>) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("notes-slides".into())
+        .spawn(move || {
+            crate::note_slides::watch(&app, note_id, recorded.as_deref(), || {
+                if shared.stop_ticker.load(Ordering::Relaxed) {
+                    return None;
+                }
+                Some((
+                    shared.paused.load(Ordering::Relaxed),
+                    shared.elapsed().as_millis() as i64,
+                ))
+            });
         });
 }
 
