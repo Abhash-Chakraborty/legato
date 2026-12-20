@@ -23,7 +23,7 @@ pub fn changed(app: &AppHandle) {
 }
 
 fn conn(app: &AppHandle) -> Result<Connection> {
-    Ok(Connection::open(
+    Ok(crate::utils::open_db(
         crate::portable::app_data_dir(app)?.join("history.db"),
     )?)
 }

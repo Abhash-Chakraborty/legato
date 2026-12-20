@@ -64,7 +64,7 @@ impl SnippetManager {
     }
 
     fn conn(&self) -> Result<Connection> {
-        Ok(Connection::open(&self.db_path)?)
+        Ok(crate::utils::open_db(&self.db_path)?)
     }
 
     fn refresh(&self) -> Result<()> {

@@ -45,6 +45,18 @@ pub struct HistoryManager {
     db_path: PathBuf,
 }
 
+/// Whether SQLite gave up waiting for another connection's lock.
+fn is_busy(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| {
+        c.downcast_ref::<rusqlite::Error>().is_some_and(|e| {
+            matches!(
+                e.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+            )
+        })
+    })
+}
+
 impl HistoryManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         // Create recordings directory in app data dir
@@ -73,7 +85,7 @@ impl HistoryManager {
     fn init_database(&self) -> Result<()> {
         info!("Initializing database at {:?}", self.db_path);
 
-        let mut conn = Connection::open(&self.db_path)?;
+        let mut conn = crate::utils::open_db(&self.db_path)?;
 
         // Handle migration from tauri-plugin-sql to rusqlite_migration
         // tauri-plugin-sql used _sqlx_migrations table, rusqlite_migration uses user_version pragma
@@ -180,7 +192,7 @@ impl HistoryManager {
     }
 
     fn get_connection(&self) -> Result<Connection> {
-        Ok(Connection::open(&self.db_path)?)
+        Ok(crate::utils::open_db(&self.db_path)?)
     }
 
     fn emit(&self, payload: HistoryUpdatePayload) {
@@ -201,10 +213,27 @@ impl HistoryManager {
         new.title = self.format_timestamp_title(new.timestamp);
 
         let mut conn = self.get_connection()?;
-        let entry = store::insert(&mut conn, &new)?;
+        // Another connection's long write (a sync, the MCP server) can
+        // outlast the busy timeout; the dictation is worth a few more tries.
+        let mut tries = 0;
+        let entry = loop {
+            match store::insert(&mut conn, &new) {
+                Ok(entry) => break entry,
+                Err(e) if tries < 3 && is_busy(&e) => {
+                    tries += 1;
+                    log::warn!("History is busy; saving the dictation again ({tries})");
+                    std::thread::sleep(std::time::Duration::from_millis(250 * tries));
+                }
+                Err(e) => return Err(e),
+            }
+        };
         debug!("Saved history entry with id {}", entry.id);
 
-        self.cleanup_old_entries()?;
+        // The dictation is saved: clearing out old ones can wait for the
+        // next save, and must not make this one look lost.
+        if let Err(e) = self.cleanup_old_entries() {
+            log::warn!("Couldn't clear out old history entries: {e:#}");
+        }
         self.emit(HistoryUpdatePayload::Added {
             entry: entry.clone(),
         });
@@ -356,7 +385,7 @@ impl HistoryManager {
 
         let mut conn = self.get_connection()?;
         // One transaction: a row at a time each cost a sync to disk.
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let mut deleted_count = 0;
 
         for (id, _) in entries {

@@ -869,9 +869,16 @@ pub fn get(conn: &Connection, id: i64) -> Result<Option<HistoryEntry>> {
         .optional()?)
 }
 
+/// A write transaction that takes the write lock at once. One that reads
+/// first and writes after can meet another connection's write half way and
+/// fail at once instead of waiting its turn.
+fn write(conn: &mut Connection) -> rusqlite::Result<rusqlite::Transaction<'_>> {
+    conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+}
+
 /// Saves a dictation and counts it in the daily tables.
 pub fn insert(conn: &mut Connection, new: &NewEntry) -> Result<HistoryEntry> {
-    let tx = conn.transaction()?;
+    let tx = write(conn)?;
     let words = word_count(&final_text(
         &new.transcription_text,
         new.post_processed_text.as_deref(),
@@ -933,7 +940,7 @@ pub fn set_ai_skipped(
 
 /// Records how the paste went.
 pub fn record_paste(conn: &mut Connection, id: i64, paste: &PasteRecord) -> Result<HistoryEntry> {
-    let tx = conn.transaction()?;
+    let tx = write(conn)?;
     let updated = tx.execute(
         "UPDATE transcription_history
          SET status = ?1, error = ?2, paste_ms = ?3, paste_app_name = ?4, paste_app_title = ?5
@@ -982,7 +989,7 @@ pub fn update_transcription(
     fixes: &[AppliedFix],
     heard_text: Option<&str>,
 ) -> Result<HistoryEntry> {
-    let tx = conn.transaction()?;
+    let tx = write(conn)?;
     let before = get(&tx, id)?.ok_or_else(|| anyhow!("History entry {} not found", id))?;
     add_to_stats(&tx, &before, -1)?;
     let words = word_count(&final_text(transcription_text, post_processed_text));
@@ -1133,7 +1140,7 @@ pub fn correct_row(
     shown_after: &str,
     applied: &[AppliedFix],
 ) -> Result<(TextSnapshot, HistoryEntry)> {
-    let tx = conn.transaction()?;
+    let tx = write(conn)?;
     let before = get(&tx, id)?.ok_or_else(|| anyhow!("History entry {} not found", id))?;
     if final_text(
         &before.transcription_text,
@@ -1206,7 +1213,7 @@ pub fn fix_rows(
     let Some(pattern) = word_pattern(&fix.from) else {
         return Ok(Vec::new());
     };
-    let tx = conn.transaction()?;
+    let tx = write(conn)?;
     let mut changed = Vec::new();
     for &id in ids {
         let Some(before) = get(&tx, id)? else {
@@ -1241,7 +1248,7 @@ pub fn restore_texts(
     conn: &mut Connection,
     snapshots: &[TextSnapshot],
 ) -> Result<Vec<HistoryEntry>> {
-    let tx = conn.transaction()?;
+    let tx = write(conn)?;
     let mut restored = Vec::new();
     for snap in snapshots {
         let Some(before) = get(&tx, snap.id)? else {
@@ -1789,7 +1796,7 @@ fn wav_speech_ms(path: &Path) -> Option<i64> {
 /// there before: word counts, speaking time from the recordings, and the
 /// daily totals. Runs once, when the database first reaches version 7.
 pub fn backfill(conn: &mut Connection, recordings_dir: &Path) -> Result<()> {
-    let tx = conn.transaction()?;
+    let tx = write(conn)?;
     let rows: Vec<(i64, String, String, Option<String>)> = {
         let mut stmt = tx.prepare(
             "SELECT id, file_name, transcription_text, post_processed_text

@@ -332,7 +332,7 @@ pub(crate) fn reselect_last_paste(app: &AppHandle, info: Option<&AppInfo>) -> Op
 
 fn runs_db(app: &AppHandle) -> Option<rusqlite::Connection> {
     let path = crate::portable::app_data_dir(app).ok()?.join("history.db");
-    rusqlite::Connection::open(path)
+    crate::utils::open_db(path)
         .map_err(|e| error!("Couldn't open the history database: {e}"))
         .ok()
 }

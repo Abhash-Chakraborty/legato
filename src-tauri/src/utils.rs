@@ -80,6 +80,15 @@ fn native_windows_machine() -> Option<u16> {
     }
 }
 
+/// Opens one of Legato's SQLite files so a write waits up to five seconds
+/// for another connection's instead of failing at once: the app's pages, the
+/// sync engine and `legato --mcp` all share history.db.
+pub fn open_db(path: impl AsRef<std::path::Path>) -> rusqlite::Result<rusqlite::Connection> {
+    let conn = rusqlite::Connection::open(path)?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    Ok(conn)
+}
+
 /// Centralized cancellation function that can be called from anywhere in the app.
 /// Handles cancelling both recording and transcription operations and updates UI state.
 pub fn cancel_current_operation(app: &AppHandle) {

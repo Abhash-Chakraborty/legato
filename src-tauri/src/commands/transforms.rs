@@ -22,7 +22,7 @@ fn runs_db(app: &AppHandle) -> Result<rusqlite::Connection, String> {
     let path = crate::portable::app_data_dir(app)
         .map_err(|e| e.to_string())?
         .join("history.db");
-    rusqlite::Connection::open(path).map_err(|e| e.to_string())
+    crate::utils::open_db(path).map_err(|e| e.to_string())
 }
 
 /// Saves settings and moves shortcut registrations to match.

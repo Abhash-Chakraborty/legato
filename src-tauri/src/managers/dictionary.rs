@@ -97,7 +97,7 @@ impl DictionaryManager {
     }
 
     fn conn(&self) -> Result<Connection> {
-        Ok(Connection::open(&self.db_path)?)
+        Ok(crate::utils::open_db(&self.db_path)?)
     }
 
     /// Rebuilds the pipeline's snapshot from the database.
