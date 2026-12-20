@@ -1265,8 +1265,8 @@ pub fn summary_request(
          people: the names of everyone who spoke in the conversation; leave out anyone the transcript doesn't name, and the labels You, Them and Speaker 2.\n\
          mentioned: the names of people who were talked about or addressed but never spoke; empty when there are none.\n\
          topics: two to five topics in the order they came up, each with a heading of two to six words, one to three sentences on what was said and concluded, and at: the time in square brackets of the line where it starts, copied from the transcript, such as 2:10.\n\
-         decisions: what was agreed, each as a short title, a colon, then one sentence on what it means; empty when nothing was.\n\
-         actions: tasks someone took on, each with its owner (\"You\" for the person who recorded, a name when the transcript gives one, else \"Them\") and text as a short title, a colon, then exactly what to do.\n\
+         decisions: only what was settled, each as a short title, a colon, then one sentence on what it means; leave out ideas, proposals and questions still open; empty when nothing was settled.\n\
+         actions: tasks someone took on that are still to do, each with its owner (\"You\" for the person who recorded, a name when the transcript gives one, else \"Them\") and text as a short title, a colon, then exactly what to do. Give an offer (\"I can send the slides\") to the person who made it, and keep its condition as said (\"if the budget is approved\"); leave out tasks finished during the conversation.\n\
          details: one entry per topic or notable exchange, in order, each with a heading, three to six sentences on who said what (by name when known, with the numbers, names and reasons given), and at: the time in square brackets of the first line it draws on, copied from the transcript, such as 5:48.\n\
          Spell names, products and organisations the way the people list and the transcript's corrected lines do.\n",
     );
