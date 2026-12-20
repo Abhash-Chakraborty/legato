@@ -285,7 +285,7 @@ again when the setting changes, the PC sends:
 - Providers on this PC only (a local server) are left out.
 - `key` is there only for a phone you allowed: Settings › Devices › Share AI keys with that
   phone, or Share AI keys when pairing finishes. Each phone is allowed on its own, and none is
-  until you say so; settings from before 0.11.1, where one switch was on by default, ask again.
+  until you say so; settings from before 0.12.0, where one switch was on by default, ask again.
   Turning it off sends that phone the list again without keys, and it drops the ones it kept,
   at once or when it next connects. Unpairing does the same and takes the permission away, so
   a phone paired again is asked again.
