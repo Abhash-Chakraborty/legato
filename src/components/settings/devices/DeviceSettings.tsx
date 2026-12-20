@@ -12,6 +12,7 @@ import {
   Network,
   Plus,
   RefreshCw,
+  ShieldAlert,
   Smartphone,
   Wifi,
   X,
@@ -333,6 +334,15 @@ const PairDialog: React.FC<{ open: boolean; onClose: () => void }> = ({
                 </div>
               )
             )}
+            {info?.public_network && (
+              <div className="flex items-start gap-2 text-text-2">
+                <ShieldAlert
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-3"
+                  aria-hidden
+                />
+                {t("settings.devices.pair.publicNetwork")}
+              </div>
+            )}
             <p className="text-text-3">{t("settings.devices.pair.private")}</p>
           </div>
           <div className="grid gap-1 text-[13px] text-text-2">
@@ -397,10 +407,13 @@ const PairPhoneRow: React.FC<{ onPair: () => void }> = ({ onPair }) => {
  * its own, so a phone and a tablet both stay current. */
 const PairAnotherRow: React.FC<{ onPair: () => void }> = ({ onPair }) => {
   const { t } = useTranslation();
+  const { state } = usePhone();
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
       <span className="text-[13px] text-text-3">
-        {t("settings.devices.pairAnother.help")}
+        {state?.public_network
+          ? t("settings.devices.publicNetwork")
+          : t("settings.devices.pairAnother.help")}
       </span>
       <Button variant="secondary" size="sm" onClick={onPair}>
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />

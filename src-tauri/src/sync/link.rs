@@ -249,7 +249,31 @@ impl Sessions {
     }
 }
 
-/// Binds the first free port from `first`, on every interface.
+/// Binds the first port from `first` that's free on every one of `addrs`,
+/// one listener per address. The PC listens only on the networks a phone
+/// may reach it from, never on every interface: an address on a public
+/// network isn't among `addrs`, so nobody there finds a port open at all.
+pub async fn bind_on(first: u16, addrs: &[std::net::IpAddr]) -> Result<Vec<TcpListener>> {
+    let mut last = None;
+    'ports: for port in first..first.saturating_add(protocol::PORT_TRIES) {
+        let mut bound = Vec::with_capacity(addrs.len());
+        for addr in addrs {
+            match TcpListener::bind((*addr, port)).await {
+                Ok(listener) => bound.push(listener),
+                Err(e) => {
+                    last = Some(e);
+                    continue 'ports;
+                }
+            }
+        }
+        return Ok(bound);
+    }
+    Err(anyhow!("no port from {first} free on {addrs:?}: {last:?}"))
+}
+
+/// Binds the first free port from `first`, on every interface. For tests
+/// and the stand-in phone; the PC itself listens with `bind_on`.
+#[allow(dead_code)]
 pub async fn bind(first: u16) -> Result<TcpListener> {
     let mut last = None;
     for port in first..first.saturating_add(protocol::PORT_TRIES) {
@@ -262,24 +286,58 @@ pub async fn bind(first: u16) -> Result<TcpListener> {
 }
 
 /// The PC's side: accepts phones until `stop` turns true.
+#[allow(dead_code)]
 pub async fn serve(
     listener: TcpListener,
+    identity: Identity,
+    host: Arc<dyn Host>,
+    sessions: Sessions,
+    stop: watch::Receiver<bool>,
+) -> Result<()> {
+    serve_all(vec![listener], identity, host, sessions, stop).await
+}
+
+/// `serve` on several listeners at once, one per address; with none, it
+/// waits for `stop` (Bluetooth may still bring phones in).
+pub async fn serve_all(
+    listeners: Vec<TcpListener>,
     identity: Identity,
     host: Arc<dyn Host>,
     sessions: Sessions,
     mut stop: watch::Receiver<bool>,
 ) -> Result<()> {
     let acceptor = TlsAcceptor::from(identity.server_config()?);
+    let (tx, mut accepted) = tokio::sync::mpsc::channel::<(TcpStream, SocketAddr)>(16);
+    let mut accepting = tokio::task::JoinSet::new();
+    for listener in listeners {
+        let tx = tx.clone();
+        accepting.spawn(async move {
+            loop {
+                match listener.accept().await {
+                    Ok(conn) => {
+                        if tx.send(conn).await.is_err() {
+                            return;
+                        }
+                    }
+                    // A connection reset before it was accepted, or the
+                    // system short of sockets: keep listening.
+                    Err(e) => {
+                        log::debug!("Phone sync accept failed: {e}");
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                }
+            }
+        });
+    }
+    drop(tx);
     loop {
         let (tcp, addr) = tokio::select! {
-            accepted = listener.accept() => match accepted {
-                Ok(accepted) => accepted,
-                // A connection reset before it was accepted, or the system
-                // short of sockets: keep listening.
-                Err(e) => {
-                    log::debug!("Phone sync accept failed: {e}");
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                    continue;
+            conn = accepted.recv() => match conn {
+                Some(conn) => conn,
+                // No listener at all: wait to be stopped.
+                None => {
+                    let _ = stop.changed().await;
+                    return Ok(());
                 }
             },
             _ = stop.changed() => return Ok(()),

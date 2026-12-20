@@ -75,6 +75,11 @@ first.
   checks its fingerprint against the paired phones or the pairing secret.
 - The PC listens only while pairing is open or a phone is paired. The first time, Windows asks
   whether to allow Legato on private networks.
+- The PC opens its port only on the addresses of networks Windows calls private or domain,
+  and on NetBird or Tailscale addresses (100.64/10). On a network Windows calls public, or one
+  it hasn't identified, nothing listens on that network at all, whatever the firewall allows;
+  Bluetooth still works. Every 15 seconds the PC checks its networks again and, when they
+  changed, listens again on the same port; phones reconnect on their own.
 - The PC drops a TCP connection before TLS unless it comes from this PC, the LAN (10/8,
   172.16/12, 192.168/16, fc00::/7), a link-local address, or a NetBird or Tailscale address
   (100.64/10). At most 8 connections, over TCP and Bluetooth together, may be in their

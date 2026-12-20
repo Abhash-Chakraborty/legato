@@ -3147,7 +3147,11 @@ export type PairingInfo = { link: string;
 /**
  * The link as a QR code, an SVG document.
  */
-qr_svg: string; minutes: number; pc_name: string; addresses: SyncAddress[] }
+qr_svg: string; minutes: number; pc_name: string; addresses: SyncAddress[]; 
+/**
+ * As in `SyncState`.
+ */
+public_network: boolean }
 export type Peer = { device_id: string; name: string; platform: string; app_version: string; fingerprint: string; 
 /**
  * Seconds since 1970, like every time below.
@@ -3231,7 +3235,12 @@ listening: boolean;
 /**
  * Why listening failed, if it did.
  */
-listen_error: string | null; pairing: boolean; phones: PhoneState[]; counts: KindCount[]; 
+listen_error: string | null; 
+/**
+ * This PC is on a network Windows calls public, where it takes no
+ * phone connections.
+ */
+public_network: boolean; pairing: boolean; phones: PhoneState[]; counts: KindCount[]; 
 /**
  * Merges logged so far (See merges).
  */

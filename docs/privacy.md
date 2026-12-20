@@ -45,7 +45,7 @@ With Let AI apps read Legato on, AI apps on this PC can read your dictations, no
 
 ## Phone sync
 
-A paired phone connects straight to the PC: over Wi-Fi when they share a network, over Bluetooth when they don't. There's no account and no server in between. The link is TLS with a certificate on both sides, and after pairing each side accepts only the other's certificate. The PC listens for phones only while pairing is open or a phone is paired.
+A paired phone connects straight to the PC: over Wi-Fi when they share a network, over Bluetooth when they don't. There's no account and no server in between. The link is TLS with a certificate on both sides, and after pairing each side accepts only the other's certificate. The PC listens for phones only while pairing is open or a phone is paired, and only on networks Windows calls private: on public Wi-Fi, such as a café's or an airport's, nobody on that network can reach it, and a phone syncs over Bluetooth instead. To sync over a network you trust, set it to private in Windows Settings › Network & internet.
 
 Your Dictionary, snippets, history, notes, Scratchpad, transforms and style tones sync. You can switch each kind off in Settings › Devices › What syncs. Audio recordings, screenshots in notes, speech models, the microphone, shortcuts, the paste method and Legato bar settings never sync.
 

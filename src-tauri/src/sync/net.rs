@@ -1,28 +1,136 @@
 //! The addresses a phone can reach this PC on: the home network first, then
-//! Netbird.
+//! Netbird. Networks Windows calls public (a café's or an airport's Wi-Fi)
+//! are left out: Legato takes no phone connections on them.
 
 use std::net::Ipv4Addr;
 
 use super::hub::address_kind;
 
-/// Every usable private IPv4 address of an adapter that's up, with its
-/// kind ("lan" or "netbird"), home network first.
-pub fn addresses() -> Vec<(&'static str, Ipv4Addr)> {
-    let mut found: Vec<(&'static str, Ipv4Addr)> = adapter_addresses()
-        .into_iter()
-        .filter_map(|ip| Some((address_kind(ip)?, ip)))
+/// Where phones may reach this PC right now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    /// Every usable private IPv4 address of an adapter that's up, on a
+    /// network that isn't public, with its kind ("lan" or "netbird"), home
+    /// network first. The listener takes connections on these only.
+    pub addrs: Vec<(&'static str, Ipv4Addr)>,
+    /// Addresses left out because their network is public.
+    pub public: usize,
+}
+
+pub fn addresses() -> Found {
+    let adapters = adapter_addresses();
+    let private = if adapters.is_empty() {
+        None
+    } else {
+        private_adapters()
+    };
+    sort(adapters, private.as_deref())
+}
+
+/// `private`: the adapters Windows knows to be on a private or domain
+/// network, or `None` when Windows couldn't be asked.
+fn sort(adapters: Vec<(String, Ipv4Addr)>, private: Option<&[String]>) -> Found {
+    let mut found = Found::default();
+    for (adapter, ip) in adapters {
+        let Some(kind) = address_kind(ip) else {
+            continue;
+        };
         // A public address isn't offered: the listener turns away anyone
         // outside the local network and VPNs, and the phone refuses a link
         // that names one.
-        .filter(|(kind, ip)| *kind == "netbird" || ip.is_private())
-        .collect();
-    found.sort_by_key(|(kind, ip)| (*kind != "lan", *ip));
-    found.dedup();
+        if kind != "netbird" && !ip.is_private() {
+            continue;
+        }
+        // Netbird is your own VPN, with its own access rules, whatever
+        // Windows calls its adapter. A network Windows hasn't marked private
+        // counts as public, as Windows treats one it hasn't identified.
+        let on_private = private.is_some_and(|p| p.iter().any(|g| same_adapter(g, &adapter)));
+        if kind != "netbird" && !on_private {
+            found.public += 1;
+            continue;
+        }
+        found.addrs.push((kind, ip));
+    }
+    found.addrs.sort_by_key(|(kind, ip)| (*kind != "lan", *ip));
+    found.addrs.dedup();
     found
 }
 
+/// Adapter IDs compare without braces or case: Windows writes them as
+/// "{6B29FC40-...}" in one place and without braces in another.
+fn same_adapter(a: &str, b: &str) -> bool {
+    let bare = |s: &str| {
+        s.trim_matches(|c| c == '{' || c == '}')
+            .to_ascii_uppercase()
+    };
+    bare(a) == bare(b)
+}
+
+/// The adapters Windows' Network List Manager places on a private or
+/// domain network; `None` when it couldn't be asked.
 #[cfg(windows)]
-fn adapter_addresses() -> Vec<Ipv4Addr> {
+fn private_adapters() -> Option<Vec<String>> {
+    // On a thread of its own, so the COM apartment is ours to choose
+    // whichever thread asks.
+    let asked = std::thread::spawn(|| {
+        use windows::Win32::Networking::NetworkListManager::{
+            INetworkConnection, INetworkListManager, NetworkListManager,
+            NLM_NETWORK_CATEGORY_DOMAIN_AUTHENTICATED, NLM_NETWORK_CATEGORY_PRIVATE,
+        };
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+        };
+        // SAFETY: COM is initialised on this thread for the calls below and
+        // uninitialised after them, once every interface has been dropped.
+        unsafe {
+            let init = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let result = (|| -> windows::core::Result<Vec<String>> {
+                let nlm: INetworkListManager =
+                    CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL)?;
+                let connections = nlm.GetNetworkConnections()?;
+                let mut private = Vec::new();
+                loop {
+                    let mut item: [Option<INetworkConnection>; 1] = [None];
+                    let mut fetched = 0u32;
+                    if connections.Next(&mut item, Some(&mut fetched)).is_err() || fetched == 0 {
+                        break;
+                    }
+                    let Some(connection) = item[0].take() else {
+                        break;
+                    };
+                    let category = connection.GetNetwork()?.GetCategory()?;
+                    if category == NLM_NETWORK_CATEGORY_PRIVATE
+                        || category == NLM_NETWORK_CATEGORY_DOMAIN_AUTHENTICATED
+                    {
+                        private.push(format!("{:?}", connection.GetAdapterId()?));
+                    }
+                }
+                Ok(private)
+            })();
+            if init.is_ok() {
+                CoUninitialize();
+            }
+            result
+        }
+    })
+    .join();
+    match asked {
+        Ok(Ok(private)) => Some(private),
+        Ok(Err(e)) => {
+            log::warn!("Couldn't ask Windows which networks are private: {e}");
+            None
+        }
+        Err(_) => None,
+    }
+}
+
+#[cfg(not(windows))]
+fn private_adapters() -> Option<Vec<String>> {
+    None
+}
+
+#[cfg(windows)]
+fn adapter_addresses() -> Vec<(String, Ipv4Addr)> {
     use windows::Win32::NetworkManagement::IpHelper::{
         GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER,
         GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH,
@@ -54,13 +162,17 @@ fn adapter_addresses() -> Vec<Ipv4Addr> {
             while let Some(a) = adapter.as_ref() {
                 let name = a.FriendlyName.to_string().unwrap_or_default();
                 let description = a.Description.to_string().unwrap_or_default();
+                let id = a.AdapterName.to_string().unwrap_or_default();
                 if a.OperStatus == IfOperStatusUp && !virtual_adapter(&name, &description) {
                     let mut unicast = a.FirstUnicastAddress;
                     while let Some(u) = unicast.as_ref() {
                         let sockaddr = u.Address.lpSockaddr;
                         if !sockaddr.is_null() && (*sockaddr).sa_family == AF_INET {
                             let v4 = &*(sockaddr as *const SOCKADDR_IN);
-                            out.push(Ipv4Addr::from(u32::from_be(v4.sin_addr.S_un.S_addr)));
+                            out.push((
+                                id.clone(),
+                                Ipv4Addr::from(u32::from_be(v4.sin_addr.S_un.S_addr)),
+                            ));
                         }
                         unicast = u.Next;
                     }
@@ -74,7 +186,7 @@ fn adapter_addresses() -> Vec<Ipv4Addr> {
 }
 
 #[cfg(not(windows))]
-fn adapter_addresses() -> Vec<Ipv4Addr> {
+fn adapter_addresses() -> Vec<(String, Ipv4Addr)> {
     Vec::new()
 }
 
@@ -98,7 +210,35 @@ fn virtual_adapter(name: &str, description: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::virtual_adapter;
+    use super::{sort, virtual_adapter};
+    use std::net::Ipv4Addr;
+
+    #[test]
+    fn public_networks_are_left_out() {
+        let home = "{11111111-AAAA-4000-8000-000000000001}".to_string();
+        let cafe = "{22222222-BBBB-4000-8000-000000000002}".to_string();
+        let vpn = "{33333333-CCCC-4000-8000-000000000003}".to_string();
+        let adapters = vec![
+            (cafe.clone(), Ipv4Addr::new(10, 20, 0, 7)),
+            (vpn.clone(), Ipv4Addr::new(100, 92, 4, 1)),
+            (home.clone(), Ipv4Addr::new(192, 168, 1, 20)),
+        ];
+        // Windows writes the ID without braces, in any case.
+        let private = vec!["11111111-aaaa-4000-8000-000000000001".to_string()];
+        let found = sort(adapters.clone(), Some(&private));
+        assert_eq!(
+            found.addrs,
+            vec![
+                ("lan", Ipv4Addr::new(192, 168, 1, 20)),
+                ("netbird", Ipv4Addr::new(100, 92, 4, 1)),
+            ]
+        );
+        assert_eq!(found.public, 1);
+        // Windows couldn't say: only the VPN, never the networks.
+        let found = sort(adapters, None);
+        assert_eq!(found.addrs, vec![("netbird", Ipv4Addr::new(100, 92, 4, 1))]);
+        assert_eq!(found.public, 2);
+    }
 
     #[test]
     fn virtual_machine_adapters_are_left_out() {

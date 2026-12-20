@@ -1149,6 +1149,7 @@
         "copied": "Copied the pairing link",
         "noNetwork": "No network or Bluetooth found. Connect this PC to a network or turn on Bluetooth first.",
         "bluetoothOff": "Turn on Bluetooth on this PC to sync when your phone isn't on the same network.",
+        "publicNetwork": "This PC is on a public network, so phones can't reach it over that network. Pair over Bluetooth, or if you trust the network, set it to private in Windows Settings › Network & internet.",
         "private": "The phone syncs over the network when it's on the same one as this PC, and over Bluetooth when it's nearby. Everything is encrypted end to end, and nothing goes through a server.",
         "waiting": "Waiting for your phone…",
         "syncs": {
@@ -1168,6 +1169,7 @@
           "kept": "Your AI keys stay on this PC. You can share them later in Settings › Devices."
         }
       },
+      "publicNetwork": "On a public network, phones sync with this PC over Bluetooth only.",
       "pairCard": {
         "title": "Pair a phone or tablet",
         "help": "Keep your Dictionary, snippets, notes and history on Legato for Android too, and share the clipboard.",

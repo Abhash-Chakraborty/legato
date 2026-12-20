@@ -94,6 +94,9 @@ pub struct SyncState {
     pub listening: bool,
     /// Why listening failed, if it did.
     pub listen_error: Option<String>,
+    /// This PC is on a network Windows calls public, where it takes no
+    /// phone connections.
+    pub public_network: bool,
     pub pairing: bool,
     pub phones: Vec<PhoneState>,
     pub counts: Vec<KindCount>,
@@ -110,11 +113,15 @@ pub struct PairingInfo {
     pub minutes: u32,
     pub pc_name: String,
     pub addresses: Vec<SyncAddress>,
+    /// As in `SyncState`.
+    pub public_network: bool,
 }
 
 struct Listening {
     port: u16,
     stop: watch::Sender<bool>,
+    /// The addresses its port is open on, to listen again when they change.
+    addrs: Vec<std::net::Ipv4Addr>,
 }
 
 pub struct SyncManager {
@@ -230,6 +237,12 @@ impl SyncManager {
 
     /// Starts listening for phones, if it isn't already.
     fn listen(self: &Arc<Self>) {
+        self.listen_from(protocol::PORT);
+    }
+
+    /// Listens from port `first`, on the addresses of networks that aren't
+    /// public (see `net::addresses`), and on Bluetooth.
+    fn listen_from(self: &Arc<Self>, first: u16) {
         if self
             .listening
             .lock()
@@ -240,33 +253,55 @@ impl SyncManager {
         }
         let this = self.clone();
         tauri::async_runtime::spawn(async move {
-            let listener = match link::bind(protocol::PORT).await {
-                Ok(listener) => listener,
-                Err(e) => {
-                    log::error!("Phone sync can't listen: {e:#}");
-                    *this.listen_error.lock().unwrap_or_else(|e| e.into_inner()) =
-                        Some(e.to_string());
-                    this.changed();
-                    return;
+            let found = tauri::async_runtime::spawn_blocking(net::addresses)
+                .await
+                .unwrap_or_default();
+            let addrs: Vec<std::net::Ipv4Addr> = found.addrs.iter().map(|(_, ip)| *ip).collect();
+            let ips: Vec<std::net::IpAddr> = addrs.iter().map(|ip| (*ip).into()).collect();
+            // On public networks only, nothing listens on the network at
+            // all; Bluetooth still does.
+            let listeners = if ips.is_empty() {
+                Vec::new()
+            } else {
+                match link::bind_on(first, &ips).await {
+                    Ok(listeners) => listeners,
+                    Err(e) => {
+                        log::error!("Phone sync can't listen: {e:#}");
+                        *this.listen_error.lock().unwrap_or_else(|e| e.into_inner()) =
+                            Some(e.to_string());
+                        this.changed();
+                        return;
+                    }
                 }
             };
-            let port = listener.local_addr().map_or(protocol::PORT, |a| a.port());
+            let port = listeners
+                .first()
+                .and_then(|l| l.local_addr().ok())
+                .map_or(first, |a| a.port());
             let (stop, stopped) = watch::channel(false);
             {
                 let mut slot = this.listening.lock().unwrap_or_else(|e| e.into_inner());
                 if slot.is_some() {
                     return;
                 }
-                *slot = Some(Listening { port, stop });
+                *slot = Some(Listening {
+                    port,
+                    stop,
+                    addrs: addrs.clone(),
+                });
             }
             *this.listen_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            log::info!("Phone sync listening on port {port}");
+            log::info!(
+                "Phone sync listening on port {port} on {} address(es); {} on public networks left out",
+                addrs.len(),
+                found.public
+            );
             this.listen_bluetooth();
             this.publish_addrs();
             this.changed();
             let host: Arc<dyn Host> = this.hub.clone();
-            if let Err(e) = link::serve(
-                listener,
+            if let Err(e) = link::serve_all(
+                listeners,
                 this.identity.clone(),
                 host,
                 this.sessions.clone(),
@@ -279,12 +314,10 @@ impl SyncManager {
         });
     }
 
-    /// Stops listening when no phone is paired and pairing isn't open.
-    fn listen_if_needed(self: &Arc<Self>) {
-        let needed = self.hub.pairing_open() || self.hub.peers().is_ok_and(|p| !p.is_empty());
-        if needed {
-            self.listen();
-        } else if let Some(listening) = self
+    /// Stops listening, on the network and on Bluetooth, and drops every
+    /// phone's connection.
+    fn stop_listening(&self) {
+        if let Some(listening) = self
             .listening
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -301,6 +334,43 @@ impl SyncManager {
             }
             self.sessions.close_all();
             self.hub.set_addrs(Vec::new());
+        }
+    }
+
+    /// Listens again, on the same port, when this PC joined or left a
+    /// network or Windows now calls one public or private. Phones reconnect
+    /// on their own.
+    async fn follow_networks(self: &Arc<Self>) {
+        let Some((port, bound)) = self
+            .listening
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|l| (l.port, l.addrs.clone()))
+        else {
+            return;
+        };
+        let Ok(found) = tauri::async_runtime::spawn_blocking(net::addresses).await else {
+            return;
+        };
+        let now: Vec<std::net::Ipv4Addr> = found.addrs.iter().map(|(_, ip)| *ip).collect();
+        if now != bound {
+            log::info!("Phone sync: this PC's networks changed; listening again");
+            self.stop_listening();
+            // Let the old listeners close, so the port is free again.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            self.listen_from(port);
+            self.changed();
+        }
+    }
+
+    /// Stops listening when no phone is paired and pairing isn't open.
+    fn listen_if_needed(self: &Arc<Self>) {
+        let needed = self.hub.pairing_open() || self.hub.peers().is_ok_and(|p| !p.is_empty());
+        if needed {
+            self.listen();
+        } else {
+            self.stop_listening();
         }
     }
 
@@ -397,8 +467,17 @@ impl SyncManager {
     }
 
     fn addresses(&self) -> Vec<SyncAddress> {
+        self.found().0
+    }
+
+    /// Where phones may reach this PC, and whether some network was left
+    /// out for being public.
+    fn found(&self) -> (Vec<SyncAddress>, bool) {
         let port = self.port().unwrap_or(protocol::PORT);
-        let mut found: Vec<SyncAddress> = net::addresses()
+        let networks = net::addresses();
+        let public = networks.public > 0;
+        let mut found: Vec<SyncAddress> = networks
+            .addrs
             .into_iter()
             .map(|(kind, ip)| SyncAddress {
                 kind: kind.into(),
@@ -416,7 +495,7 @@ impl SyncManager {
                 addr: format!("{}{}", protocol::BT_PREFIX, radio.address),
             });
         }
-        found
+        (found, public)
     }
 
     pub(crate) fn any_online(&self) -> bool {
@@ -456,6 +535,7 @@ impl SyncManager {
                     self.changed();
                 }
             }
+            self.follow_networks().await;
             if !self.any_online() || (!woken && scanned.elapsed() < RESCAN_EVERY) {
                 continue;
             }
@@ -515,9 +595,11 @@ impl SyncManager {
                 count: count as u32,
             });
         }
+        let (addresses, public_network) = self.found();
         Ok(SyncState {
             pc_name: pc_name(&settings),
-            addresses: self.addresses(),
+            addresses,
+            public_network,
             listening: self.port().is_some(),
             listen_error: self
                 .listen_error
@@ -535,7 +617,7 @@ impl SyncManager {
         let secret = self.hub.open_pairing();
         self.listen();
         let settings = get_settings(&self.app);
-        let addresses = self.addresses();
+        let (addresses, public_network) = self.found();
         let link = PairLink {
             device_id: self.identity.device_id.clone(),
             name: pc_name(&settings),
@@ -560,6 +642,7 @@ impl SyncManager {
             minutes: (hub::PAIRING_FOR.as_secs() / 60) as u32,
             pc_name: pc_name(&settings),
             addresses,
+            public_network,
         })
     }
 
