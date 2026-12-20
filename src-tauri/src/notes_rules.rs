@@ -1046,6 +1046,47 @@ pub fn transcript_parts(lines: &[PromptLine<'_>]) -> Vec<String> {
 
 pub const SUMMARY_SYSTEM: &str = "You summarise one recorded conversation for the person who recorded it. Lines marked You are that person; every other line is someone else, from the call or the room, marked Them or with their name or a speaker number. Them is a label, not a name: in what you write, call that person \"the other person\" (or \"the others\" when there may be several), never Them. Use only what the transcript says. Lines marked Screen are words read from a screenshot that person took at that moment: what was on their screen, not something anyone said. Use them to tell what was being shown, and never quote them as speech. A line marked Title is what the meeting is called in that person's calendar, and a line marked Notes is what they typed during the conversation: what mattered to them, so give those points their due, though neither was said aloud. Write in the transcript's language. Answer with JSON only.";
 
+/// The sentence of [`SUMMARY_SYSTEM`] that a summary in a chosen language
+/// says otherwise.
+const TRANSCRIPT_LANGUAGE: &str = "Write in the transcript's language.";
+
+/// The languages a note's summary can be written in instead of the
+/// conversation's own: the code a note keeps, and the name prompts use.
+pub const SUMMARY_LANGUAGES: [(&str, &str); 11] = [
+    ("en", "English"),
+    ("es", "Spanish"),
+    ("fr", "French"),
+    ("de", "German"),
+    ("pt", "Portuguese"),
+    ("it", "Italian"),
+    ("nl", "Dutch"),
+    ("hi", "Hindi"),
+    ("ja", "Japanese"),
+    ("ko", "Korean"),
+    ("zh", "Chinese"),
+];
+
+/// A summary language's name by its code; None for a code not offered.
+pub fn summary_language(code: &str) -> Option<&'static str> {
+    let code = code.trim().to_lowercase();
+    SUMMARY_LANGUAGES
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map(|(_, name)| *name)
+}
+
+/// The system prompt for a summary: [`SUMMARY_SYSTEM`] as it is in the
+/// conversation's language, or naming `language` in its place.
+pub fn summary_system(language: Option<&str>) -> String {
+    match language.map(str::trim).filter(|l| !l.is_empty()) {
+        None => SUMMARY_SYSTEM.to_string(),
+        Some(name) => SUMMARY_SYSTEM.replace(
+            TRANSCRIPT_LANGUAGE,
+            &format!("Write in {name}, whatever language the transcript is in."),
+        ),
+    }
+}
+
 /// Screens wider than this are scaled down to it when saved.
 pub const SHOT_MAX_WIDTH: u32 = 2560;
 
@@ -1247,7 +1288,9 @@ pub fn kind_sections(kind: &str) -> Vec<&'static str> {
 
 /// The request for one transcript, or one part of a long one. `tags_in_use`
 /// are the tags on other notes, offered first so the same topic keeps one
-/// name.
+/// name. `language` is the language you chose for the summary, by name;
+/// None writes it in the conversation's own.
+#[allow(clippy::too_many_arguments)]
 pub fn summary_request(
     transcript: &str,
     json_hint: bool,
@@ -1256,7 +1299,9 @@ pub fn summary_request(
     words: &[String],
     you: Option<&str>,
     kind: Option<&str>,
+    language: Option<&str>,
 ) -> String {
+    let language = language.map(str::trim).filter(|l| !l.is_empty());
     let mut request = String::from(
         "Summarise this transcript.\n\n\
          title: a short name for the conversation, three to six words, in sentence case, naming its main topic; no date, no quotes.\n\
@@ -1295,6 +1340,11 @@ pub fn summary_request(
             "The person who recorded says this conversation is {kind}; answer with that kind and {sections}.\n"
         ));
     }
+    if let Some(language) = language {
+        request.push_str(&format!(
+            "The person who recorded wants this summary in {language}. Write every field in {language}, whatever language the transcript is in: the title, tags, summary, topics, decisions, actions, details, and the sections' headings and points. Write people's names as they were spoken, and keep the owners \"You\" and \"Them\", the times and the kind as they are.\n"
+        ));
+    }
     if let Some(name) = you.map(str::trim).filter(|n| !n.is_empty()) {
         request.push_str(&format!(
             "The person who recorded is {name}; their lines say You. When someone speaks to or about {name}, they mean the person who recorded: tasks for {name} have the owner \"You\", and {name} isn't listed in people or mentioned.\n"
@@ -1313,7 +1363,12 @@ pub fn summary_request(
         request.push('\n');
     }
     if !tags_in_use.is_empty() {
-        request.push_str("Tags already in use, to pick from when one fits: ");
+        match language {
+            Some(language) => request.push_str(&format!(
+                "Tags already in use, to pick from when one fits and is in {language}: "
+            )),
+            None => request.push_str("Tags already in use, to pick from when one fits: "),
+        }
         request.push_str(&tags_in_use.join(", "));
         request.push('\n');
     }
@@ -1336,6 +1391,7 @@ pub fn combine_request(
     words: &[String],
     you: Option<&str>,
     kind: Option<&str>,
+    language: Option<&str>,
 ) -> String {
     let mut text = String::new();
     for (i, part) in parts.iter().enumerate() {
@@ -1364,7 +1420,17 @@ pub fn combine_request(
         }
     }
     let people: Vec<String> = merge_people(parts.iter().map(|p| p.outline.people.as_slice()));
-    summary_request(&text, json_hint, tags_in_use, &people, words, you, kind).replace(
+    summary_request(
+        &text,
+        json_hint,
+        tags_in_use,
+        &people,
+        words,
+        you,
+        kind,
+        language,
+    )
+    .replace(
         "Summarise this transcript.",
         "These are summaries of consecutive parts of one long conversation. Combine them into one summary, removing repeats; details may stay empty, since each part keeps its own.",
     )
@@ -1616,6 +1682,24 @@ pub struct NoteOutline {
     /// while the note still has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The tags a summary gave the note, so a summary in another language
+    /// may replace them while the note still has just those. None in
+    /// summaries written before, and when you had tagged the note first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+}
+
+/// Whether a note's tags are still the ones its summary gave it (`given`),
+/// in any order: none you added or removed since.
+pub fn tags_are_given(tags: &[String], given: Option<&[String]>) -> bool {
+    let Some(given) = given else {
+        return false;
+    };
+    !tags.is_empty()
+        && tags.len() == given.len()
+        && tags
+            .iter()
+            .all(|t| given.iter().any(|g| g.eq_ignore_ascii_case(t)))
 }
 
 #[derive(
@@ -1784,6 +1868,7 @@ pub fn parse_summary(answer: &str) -> Option<NotesSummary> {
             .map(str::to_string),
         kind_by_you: false,
         title: None,
+        tags: None,
         sections: value
             .get("sections")
             .and_then(|v| v.as_array())
@@ -3087,7 +3172,7 @@ mod tests {
             "AIPS (a project name; misheard as IPS, IPES)"
         );
         assert_eq!(describe_word("Datev", None, &[]), "Datev");
-        assert!(summary_request("You: hi", false, &[], &[], &["AIPS (a project name)".into()], None, None)
+        assert!(summary_request("You: hi", false, &[], &[], &["AIPS (a project name)".into()], None, None, None)
             .contains("spelled right (the transcript may have them misheard; write them this way): AIPS (a project name)"));
         let r = summary_request(
             "You: hi",
@@ -3097,13 +3182,16 @@ mod tests {
             &[],
             None,
             None,
+            None,
         );
         assert!(r.contains("Tags already in use, to pick from when one fits: backend, clients"));
         assert!(
-            !summary_request("You: hi", false, &[], &[], &[], None, None)
+            !summary_request("You: hi", false, &[], &[], &[], None, None, None)
                 .contains("already in use")
         );
-        assert!(summary_request("You: hi", true, &[], &[], &[], None, None).contains("\"title\""));
+        assert!(
+            summary_request("You: hi", true, &[], &[], &[], None, None, None).contains("\"title\"")
+        );
         assert!(summary_request(
             "You: hi",
             false,
@@ -3111,16 +3199,111 @@ mod tests {
             &["Sahil Khan".into()],
             &[],
             None,
+            None,
             None
         )
         .contains("People invited to the meeting or seen in the call: Sahil Khan\n"));
-        let mine = summary_request("You: hi", false, &[], &[], &[], Some(" Abhash "), None);
+        let mine = summary_request(
+            "You: hi",
+            false,
+            &[],
+            &[],
+            &[],
+            Some(" Abhash "),
+            None,
+            None,
+        );
         assert!(mine.contains("The person who recorded is Abhash; their lines say You."));
         assert!(mine.contains("tasks for Abhash have the owner \"You\""));
         assert!(
-            !summary_request("You: hi", false, &[], &[], &[], Some("  "), None)
+            !summary_request("You: hi", false, &[], &[], &[], Some("  "), None, None)
                 .contains("person who recorded is")
         );
+    }
+
+    #[test]
+    fn a_summary_can_be_written_in_a_chosen_language() {
+        // Without a language, nothing about one is asked, and the system
+        // prompt is the one every summary had before.
+        let plain = summary_request(
+            "You: hi",
+            false,
+            &["backend".into()],
+            &[],
+            &[],
+            None,
+            None,
+            None,
+        );
+        assert!(!plain.contains("wants this summary in"));
+        assert!(plain.contains("Tags already in use, to pick from when one fits: backend"));
+        assert!(SUMMARY_SYSTEM.contains(TRANSCRIPT_LANGUAGE));
+        assert_eq!(summary_system(None), SUMMARY_SYSTEM);
+        assert_eq!(summary_system(Some("  ")), SUMMARY_SYSTEM);
+        assert_eq!(
+            summary_request("You: hi", false, &[], &[], &[], None, None, Some(" ")),
+            summary_request("You: hi", false, &[], &[], &[], None, None, None)
+        );
+
+        // With one, every field is asked for in it; names, owners, times
+        // and the kind stay as they are.
+        let spanish = summary_request(
+            "You: hi",
+            false,
+            &["backend".into()],
+            &[],
+            &[],
+            None,
+            Some("team"),
+            Some("Spanish"),
+        );
+        assert!(spanish.contains("The person who recorded wants this summary in Spanish."));
+        assert!(spanish.contains("Write every field in Spanish, whatever language the transcript is in: the title, tags, summary, topics, decisions, actions, details, and the sections' headings and points."));
+        assert!(spanish.contains("Write people's names as they were spoken"));
+        assert!(spanish
+            .contains("keep the owners \"You\" and \"Them\", the times and the kind as they are"));
+        assert!(spanish.contains("to pick from when one fits and is in Spanish: backend"));
+        // It comes before the transcript, which still ends the request.
+        assert!(
+            spanish.find("wants this summary in").unwrap()
+                < spanish.find("\nTranscript:\n").unwrap()
+        );
+        assert!(spanish.ends_with("\nTranscript:\nYou: hi"));
+        let system = summary_system(Some("Spanish"));
+        assert!(system.contains("Write in Spanish, whatever language the transcript is in."));
+        assert!(!system.contains(TRANSCRIPT_LANGUAGE));
+        assert!(system.ends_with("Answer with JSON only."));
+
+        // Combining a long note's parts asks for the language too.
+        let part = NotesSummary {
+            summary: "Budget talk.".into(),
+            ..Default::default()
+        };
+        let combined = combine_request(&[part], false, &[], &[], None, None, Some("Hindi"));
+        assert!(combined.starts_with("These are summaries of consecutive parts"));
+        assert!(combined.contains("Write every field in Hindi"));
+
+        // The languages offered, by the code a note keeps.
+        assert_eq!(summary_language("es"), Some("Spanish"));
+        assert_eq!(summary_language(" ZH "), Some("Chinese"));
+        assert_eq!(summary_language("xx"), None);
+        assert_eq!(summary_language(""), None);
+        assert_eq!(SUMMARY_LANGUAGES.len(), 11);
+    }
+
+    #[test]
+    fn tags_the_summary_gave_can_be_replaced() {
+        let tags = |t: &[&str]| t.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let given = tags(&["budget", "Hiring"]);
+        assert!(tags_are_given(&tags(&["hiring", "budget"]), Some(&given)));
+        // One you added or removed, none given, or none at all.
+        assert!(!tags_are_given(&tags(&["budget"]), Some(&given)));
+        assert!(!tags_are_given(
+            &tags(&["budget", "hiring", "q3"]),
+            Some(&given)
+        ));
+        assert!(!tags_are_given(&tags(&["budget", "hiring"]), None));
+        assert!(!tags_are_given(&[], Some(&[])));
     }
 
     #[test]
@@ -3706,11 +3889,20 @@ mod tests {
 
     #[test]
     fn the_summary_takes_a_kind_and_its_sections() {
-        let request = summary_request("You: hi", false, &[], &[], &[], None, Some("1:1"));
+        let request = summary_request("You: hi", false, &[], &[], &[], None, Some("1:1"), None);
         assert!(request.contains("one_on_one: Blockers and Feedback"));
         // An unknown kind isn't forced.
         assert!(!request.contains("says this conversation is"));
-        let forced = summary_request("You: hi", false, &[], &[], &[], None, Some("one-on-one"));
+        let forced = summary_request(
+            "You: hi",
+            false,
+            &[],
+            &[],
+            &[],
+            None,
+            Some("one-on-one"),
+            None,
+        );
         assert!(forced.contains("says this conversation is one_on_one; answer with that kind and the sections Blockers and Feedback"));
         assert_eq!(kind_sections("sales"), vec!["Questions", "Concerns"]);
         assert!(kind_sections("other").is_empty());

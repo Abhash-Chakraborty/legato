@@ -300,6 +300,19 @@ pub async fn summarise_note_as(app: AppHandle, id: i64, kind: String) -> Result<
     notes::resummarise_as(&app, id, &kind).await
 }
 
+/// Writes the summary again in the language you picked ("es"), or in the
+/// conversation's own for None, and keeps it for that note's later
+/// summaries. Errors are codes the page words.
+#[tauri::command]
+#[specta::specta]
+pub async fn summarise_note_in(
+    app: AppHandle,
+    id: i64,
+    language: Option<String>,
+) -> Result<(), String> {
+    notes::resummarise_in(&app, id, language.as_deref()).await
+}
+
 /// Takes a screenshot of the screen the pointer is on, for the note being
 /// recorded. Errors are codes: "idle" when nothing records, "failed" when
 /// Windows didn't hand over the screen.

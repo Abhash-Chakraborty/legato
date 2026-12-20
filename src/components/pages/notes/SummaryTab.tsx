@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Copy,
   FileText,
+  Languages,
   Loader2,
   Mail,
   Play,
@@ -77,7 +78,7 @@ const KindPicker: React.FC<{
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   return (
-    <div className="relative mb-3 inline-block">
+    <div className="relative inline-block">
       <button
         ref={opener}
         type="button"
@@ -103,6 +104,86 @@ const KindPicker: React.FC<{
               if (id !== kind) onPick(id);
             },
           }))}
+          onClose={(restore) => {
+            setOpen(false);
+            if (restore) opener.current?.focus();
+          }}
+          className="start-0 top-full mt-1"
+        />
+      )}
+    </div>
+  );
+};
+
+/** The languages a summary can be written in besides the conversation's
+ *  own, as in `notes_rules::SUMMARY_LANGUAGES`. */
+const LANGUAGES = [
+  "en",
+  "es",
+  "fr",
+  "de",
+  "pt",
+  "it",
+  "nl",
+  "hi",
+  "ja",
+  "ko",
+  "zh",
+] as const;
+
+/** The language the summary is written in, and a menu to write it again
+ *  in another. `language` is null for the conversation's own. */
+const LanguagePicker: React.FC<{
+  language: string | null;
+  disabled: boolean;
+  onPick: (language: string | null) => void;
+}> = ({ language, disabled, onPick }) => {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const current = (LANGUAGES as readonly string[]).includes(language ?? "")
+    ? language
+    : null;
+  const name = t(`notes.summary.languages.${current ?? "auto"}`);
+  const pick = (next: string | null) => {
+    setOpen(false);
+    if (next !== current) onPick(next);
+  };
+  return (
+    <div className="relative inline-block">
+      <button
+        ref={opener}
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t("notes.summary.languageIs", { language: name })}
+        title={t("notes.summary.language")}
+        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-text-2 transition-colors duration-[var(--dur-1)] hover:bg-surface-2 hover:text-text hover:duration-0 active:scale-[0.97] disabled:opacity-60"
+      >
+        <Languages className="h-3.5 w-3.5 text-text-3" aria-hidden="true" />
+        {name}
+        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+      {open && (
+        <ActionMenu
+          label={t("notes.summary.language")}
+          items={[
+            {
+              id: "auto",
+              label: t("notes.summary.languages.auto"),
+              checked: current === null,
+              onSelect: () => pick(null),
+            },
+            "separator",
+            ...LANGUAGES.map((id) => ({
+              id,
+              label: t(`notes.summary.languages.${id}`),
+              checked: id === current,
+              onSelect: () => pick(id),
+            })),
+          ]}
           onClose={(restore) => {
             setOpen(false);
             if (restore) opener.current?.focus();
@@ -317,6 +398,11 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
   const go = useNavStore((s) => s.go);
   const { settings } = useSettings();
   const [regenerating, setRegenerating] = useState(false);
+  /** The language a rewrite asked for, while it's written; null for the
+   *  conversation's own. */
+  const [rewritingIn, setRewritingIn] = useState<string | null | undefined>(
+    undefined,
+  );
   const [drafting, setDrafting] = useState(false);
   const [done, setDone] = useState<Record<number, boolean>>({});
   const [openShot, setOpenShot] = useState<number | null>(null);
@@ -362,6 +448,21 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
       .summariseNoteAs(note.id, kind)
       .catch((e) => ({ status: "error" as const, error: String(e) }));
     setRegenerating(false);
+    if (result.status === "error" && !/^[a-z_]+$/.test(result.error))
+      toast.error(t("notes.toast.summaryFailed"), {
+        description: result.error,
+      });
+  };
+
+  const rewriteIn = async (language: string | null) => {
+    if (regenerating) return;
+    setRegenerating(true);
+    setRewritingIn(language);
+    const result = await commands
+      .summariseNoteIn(note.id, language)
+      .catch((e) => ({ status: "error" as const, error: String(e) }));
+    setRegenerating(false);
+    setRewritingIn(undefined);
     if (result.status === "error" && !/^[a-z_]+$/.test(result.error))
       toast.error(t("notes.toast.summaryFailed"), {
         description: result.error,
@@ -474,7 +575,11 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
             className="h-4 w-4 animate-spin text-teal-700"
             aria-hidden="true"
           />
-          {t("notes.summary.writing")}
+          {rewritingIn
+            ? t("notes.summary.writingIn", {
+                language: t(`notes.summary.languages.${rewritingIn}`),
+              })
+            : t("notes.summary.writing")}
         </p>
       ) : hasSummary ? (
         <>
@@ -497,13 +602,20 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
               </button>
             </p>
           )}
-          {kind && (KINDS as readonly string[]).includes(kind) && (
-            <KindPicker
-              kind={kind}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            {kind && (KINDS as readonly string[]).includes(kind) && (
+              <KindPicker
+                kind={kind}
+                disabled={!enabled || !hasAi || summarising}
+                onPick={rewriteAs}
+              />
+            )}
+            <LanguagePicker
+              language={note.summary_language ?? null}
               disabled={!enabled || !hasAi || summarising}
-              onPick={rewriteAs}
+              onPick={rewriteIn}
             />
-          )}
+          </div>
           {(people.attended.length > 0 ||
             people.invited.length > 0 ||
             people.mentioned.length > 0) && (

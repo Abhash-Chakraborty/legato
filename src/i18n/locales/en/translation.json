@@ -3336,6 +3336,23 @@
         "memo": "Memo",
         "other": "Other"
       },
+      "language": "Summary language",
+      "languageIs": "Summary language: {{language}}",
+      "writingIn": "Writing the summary in {{language}}…",
+      "languages": {
+        "auto": "Conversation's language",
+        "en": "English",
+        "es": "Spanish",
+        "fr": "French",
+        "de": "German",
+        "pt": "Portuguese",
+        "it": "Italian",
+        "nl": "Dutch",
+        "hi": "Hindi",
+        "ja": "Japanese",
+        "ko": "Korean",
+        "zh": "Chinese"
+      },
       "peopleGroup": {
         "attended": "Attended",
         "invited": "Invited",

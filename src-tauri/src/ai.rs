@@ -495,14 +495,17 @@ pub async fn summarise_note(
     words: &[String],
     you: Option<&str>,
     kind: Option<&str>,
+    language: Option<&str>,
 ) -> Result<notes_rules::NotesSummary, AiProblem> {
     let json_hint = !config.provider.supports_structured_output
         || config.provider.api_format == PostProcessApiFormat::Anthropic;
+    let system = notes_rules::summary_system(language);
+    let system = system.as_str();
     let one = |request: String| async move {
         let answer = run_json(
             app,
             config,
-            notes_rules::SUMMARY_SYSTEM,
+            system,
             request,
             notes_rules::summary_schema(),
             config.notes_timeout,
@@ -524,6 +527,7 @@ pub async fn summarise_note(
             words,
             you,
             kind,
+            language,
         ))
         .await;
     }
@@ -539,6 +543,7 @@ pub async fn summarise_note(
                 words,
                 you,
                 kind,
+                language,
             ))
             .await?,
         );
@@ -550,6 +555,7 @@ pub async fn summarise_note(
         words,
         you,
         kind,
+        language,
     ))
     .await?;
     // Each part's details keep their own times; the combined answer's

@@ -2466,6 +2466,19 @@ async summariseNoteAs(id: number, kind: string) : Promise<Result<null, string>> 
 }
 },
 /**
+ * Writes the summary again in the language you picked ("es"), or in the
+ * conversation's own for None, and keeps it for that note's later
+ * summaries. Errors are codes the page words.
+ */
+async summariseNoteIn(id: number, language: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("summarise_note_in", { id, language }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Misheard words your AI found in the note, for review. Errors are codes
  * the page words.
  */
@@ -3465,6 +3478,11 @@ folder?: string | null;
  */
 link?: string | null; 
 /**
+ * The language you chose for the summary, as a code such as "es";
+ * None writes it in the conversation's own.
+ */
+summary_language?: string | null; 
+/**
  * Corrections to the transcript will update the summary shortly.
  */
 summary_due?: boolean; 
@@ -3525,7 +3543,13 @@ sections?: OutlineSection[];
  * The title the summary suggested, so a later summary may replace it
  * while the note still has it.
  */
-title?: string | null }
+title?: string | null; 
+/**
+ * The tags a summary gave the note, so a summary in another language
+ * may replace them while the note still has just those. None in
+ * summaries written before, and when you had tagged the note first.
+ */
+tags?: string[] | null }
 export type OutlineSection = { heading: string; points: string[] }
 export type OutlineTopic = { heading: string; text: string; 
 /**

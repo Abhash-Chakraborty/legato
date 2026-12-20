@@ -482,6 +482,10 @@ pub static MIGRATIONS: &[M] = &[
     // Notes: the meeting's link, from the calendar or from the Meet window
     // the call ran in; NULL when neither had one.
     M::up("ALTER TABLE note ADD COLUMN link TEXT;"),
+    // Notes: the language you chose for the summary, as a code from
+    // `notes_rules::SUMMARY_LANGUAGES`; NULL writes it in the
+    // conversation's own.
+    M::up("ALTER TABLE note ADD COLUMN summary_language TEXT;"),
 ];
 
 /// The schema version that added the columns and tables `backfill` fills in.

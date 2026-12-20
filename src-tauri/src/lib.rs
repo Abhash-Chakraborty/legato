@@ -1210,6 +1210,7 @@ pub fn run(cli_args: CliArgs) {
             commands::notes::get_notes_session,
             commands::notes::summarise_note,
             commands::notes::summarise_note_as,
+            commands::notes::summarise_note_in,
             commands::notes::name_note_with_ai,
             commands::notes::take_note_screenshot,
             commands::notes::delete_note_screenshot,

@@ -2727,11 +2727,16 @@ pub async fn summarise(app: &AppHandle, note_id: i64) {
     let you = Some(you.trim()).filter(|n| !n.is_empty());
     // The title the last summary gave, which this one may replace.
     let given_title = note.as_ref().and_then(|n| n.outline.title.clone());
-    // A kind you chose stays for every summary after.
+    // A kind you chose stays for every summary after, and so does a
+    // language.
     let chosen = note
         .as_ref()
         .filter(|n| n.outline.kind_by_you)
         .and_then(|n| n.outline.kind.clone());
+    let language = note
+        .as_ref()
+        .and_then(|n| n.summary_language.as_deref())
+        .and_then(notes_rules::summary_language);
     match crate::ai::summarise_note(
         app,
         &config,
@@ -2741,6 +2746,7 @@ pub async fn summarise(app: &AppHandle, note_id: i64) {
         &words,
         you,
         chosen.as_deref(),
+        language,
     )
     .await
     {
@@ -2748,6 +2754,17 @@ pub async fn summarise(app: &AppHandle, note_id: i64) {
             summary.outline.fit_to(last_ms);
             summary.outline.title =
                 Some(summary.title.trim().to_string()).filter(|t| !t.is_empty());
+            // The tags this summary gives a note that has none, or the ones
+            // the last summary gave, so a summary in another language can
+            // replace them.
+            summary.outline.tags = match note.as_ref() {
+                Some(n) if !n.tags.is_empty() => n.outline.tags.clone(),
+                _ => Some(notes_rules::match_existing_tags(
+                    &summary.tags,
+                    &tags_in_use,
+                ))
+                .filter(|t| !t.is_empty()),
+            };
             if chosen.is_some() {
                 summary.outline.kind = chosen;
                 summary.outline.kind_by_you = true;
@@ -2985,6 +3002,63 @@ pub async fn resummarise_as(app: &AppHandle, note_id: i64, kind: &str) -> Result
         .map_err(|e| e.to_string())?;
     m.changed();
     resummarise(app, note_id).await
+}
+
+/// Writes the summary again in the language you picked, or in the
+/// conversation's own for None, and keeps it for later summaries. Tags the
+/// last summary gave go, so the new summary's come in that language; tags
+/// you added or removed stay.
+pub async fn resummarise_in(
+    app: &AppHandle,
+    note_id: i64,
+    language: Option<&str>,
+) -> Result<(), String> {
+    let language = match language.map(str::trim).filter(|l| !l.is_empty()) {
+        Some(code) => {
+            notes_rules::summary_language(code).ok_or_else(|| "language".to_string())?;
+            Some(code.to_lowercase())
+        }
+        None => None,
+    };
+    notes_ai(app)?;
+    if current_note() == Some(note_id) {
+        return Err("recording".to_string());
+    }
+    let m = manager(app);
+    let note = m
+        .get(note_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "gone".to_string())?;
+    let retag = notes_rules::tags_are_given(&note.tags, note.outline.tags.as_deref());
+    m.conn()
+        .and_then(|c| {
+            store::set_summary_language(&c, note_id, language.as_deref())?;
+            if retag {
+                for tag in &note.tags {
+                    store::remove_tag(&c, note_id, tag)?;
+                }
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())?;
+    m.changed();
+    let result = resummarise(app, note_id).await;
+    // No new summary, so no new tags: the old ones come back.
+    if result.is_err() && retag {
+        let back = m.conn().and_then(|c| {
+            if store::get(&c, note_id)?.is_some_and(|n| n.tags.is_empty()) {
+                for tag in &note.tags {
+                    store::add_tag(&c, note_id, tag)?;
+                }
+            }
+            Ok(())
+        });
+        match back {
+            Ok(()) => m.changed(),
+            Err(e) => warn!("Couldn't put a note's tags back: {e}"),
+        }
+    }
+    result
 }
 
 /// Names the note with your AI, whatever its title is now, from its

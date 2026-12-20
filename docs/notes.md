@@ -100,6 +100,8 @@ To have the AI name any note, whatever it's called now, choose More actions › 
 
 The summary is shaped for a kind of meeting, such as Team meeting, One-on-one, Sales call or Lecture. Pick another under Kind of meeting and it's written again that way, and later summaries of that note keep it. Regenerate writes it again with the AI as it's set up now.
 
+A summary is written in the conversation's language. To read it in another, pick one under Summary language, next to Kind of meeting: English, Spanish, French, German, Portuguese, Italian, Dutch, Hindi, Japanese, Korean or Chinese. The summary is written again in that language straight away, with its title, tags, topics, decisions, next steps and sections; people's names stay as they were said. The note keeps the language, so later summaries, such as the update after a correction, use it too. A title or tags you set yourself stay as they are. Conversation's language goes back to the language that was spoken.
+
 If the provider can't be reached, as when the PC is offline, answers too slowly or is rate limiting, Legato tries the summary again after 2, 5, 15 and 30 minutes, and again when it next starts within two days, and the list says Summary failed until one is written. After that, Regenerate tries again.
 
 A summary that failed because your AI wasn't working, such as a key it rejected or a model it didn't have, is written again by itself once your AI answers again: after you save a new key and Test connection, or after your next dictation that uses it. Notes from the last two days get this. Summarise on the note tries again whenever you like, even while the note still shows the old error.
