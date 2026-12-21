@@ -524,6 +524,7 @@ pub fn end_dictation(app_handle: &AppHandle) {
         crate::bubble::set_dictating(app_handle, false);
     }
     hide_recording_overlay(app_handle);
+    show_waiting_notice(app_handle);
 }
 
 fn show_overlay_state(app_handle: &AppHandle, state: &str) {
@@ -663,7 +664,36 @@ pub fn show_overlay_notice<T: serde::Serialize>(app_handle: &AppHandle, notice: 
 
 /// A notice that stays up for `ms`.
 pub fn show_overlay_notice_for<T: serde::Serialize>(app_handle: &AppHandle, notice: &T, ms: u64) {
+    // A notice never takes the bar from a dictation that's recording, such
+    // as a meeting's notes becoming ready: it would put the notice in its
+    // place and hide the bar when it times out, while you're still talking.
+    // It waits for the dictation to end instead.
+    if dictating(app_handle) {
+        if let Ok(value) = serde_json::to_value(notice) {
+            *WAITING_NOTICE.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((value, ms, std::time::Instant::now()));
+        }
+        return;
+    }
     show_bar(app_handle, "notice", "overlay-notice", notice, Some(ms));
+}
+
+/// A notice that came while a dictation recorded, with how long it stays
+/// up and when it came.
+static WAITING_NOTICE: Mutex<Option<(serde_json::Value, u64, std::time::Instant)>> =
+    Mutex::new(None);
+
+/// Shows the notice that waited for the dictation, unless it's stale.
+fn show_waiting_notice(app_handle: &AppHandle) {
+    let waiting = WAITING_NOTICE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    if let Some((notice, ms, at)) = waiting {
+        if at.elapsed() < std::time::Duration::from_secs(120) {
+            show_bar(app_handle, "notice", "overlay-notice", &notice, Some(ms));
+        }
+    }
 }
 
 /// Shows a Legato bar state with its payload. With `hide_after_ms`, the bar
