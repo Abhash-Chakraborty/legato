@@ -4,6 +4,16 @@ Legato runs on Windows 10 and 11, on x64 and on Arm (Surface Pro X, Copilot+ PCs
 
 Speech recognition runs on your PC: on the GPU through Vulkan on x64, and on the CPU on Arm.
 
+## With winget
+
+If you use the Windows Package Manager, one command installs Legato for your account:
+
+```powershell
+winget install abhashchakraborty.legato
+```
+
+Add `--scope machine` to get the `.msi` for all users instead, which [apps run as administrator](#apps-run-as-administrator) need. A new version reaches winget a day or two after its release, once Microsoft's checks pass; Legato updates itself either way.
+
 ## Which file
 
 | You have                      | Download                                              |

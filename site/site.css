@@ -1742,10 +1742,19 @@ a.card:hover .card-i,
   font-size: 14px;
   color: var(--text-3);
 }
-.dl-help p:first-child {
+.dl-help p:not(.dl-links) {
   display: flex;
   gap: 10px;
   max-width: 760px;
+}
+.dl-help code {
+  font: 0.92em var(--mono);
+  color: var(--text-2);
+  background: var(--surface-3);
+  border-radius: 5px;
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 .dl-help .icon {
   width: 16px;
