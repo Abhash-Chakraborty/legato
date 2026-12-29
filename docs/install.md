@@ -27,7 +27,7 @@ All of them are on the [latest release](https://github.com/Abhash-Chakraborty/le
 ## Install
 
 1. Run the setup file. It installs for your account and needs no administrator rights.
-2. The installers aren't code-signed yet, so SmartScreen may say "Windows protected your PC". Choose More info, then Run anyway. You can [verify the download](verify.md) against the release signature first.
+2. The installers aren't code-signed yet (free signing from SignPath Foundation is being set up; see the [code signing policy](code-signing.md)), so SmartScreen may say "Windows protected your PC". Choose More info, then Run anyway. You can [verify the download](verify.md) against the release signature first.
 3. Setup checks your microphone and offers two speech models, the first chosen for your Windows input languages. It says how much the one you pick will download, then downloads it. [Getting started](getting-started.md) covers the rest of setup.
 
 After that, Legato looks for a new version when it starts and asks before installing it. Turn the check off in Settings › About.
