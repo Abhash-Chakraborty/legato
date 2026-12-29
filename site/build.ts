@@ -69,6 +69,11 @@ export const GROUPS: {
         icon: "triangle-alert",
       },
       { slug: "verify", nav: "Verify a download", icon: "lock" },
+      {
+        slug: "code-signing",
+        nav: "Code signing policy",
+        icon: "shield-check",
+      },
       { slug: "cli", nav: "Command line", icon: "terminal" },
       { slug: "phone-sync", nav: "Phone sync protocol", icon: "wifi" },
     ],

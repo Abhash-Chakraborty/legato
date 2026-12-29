@@ -28,3 +28,5 @@ Signature and comment signature verified
 ```
 
 Do not use `gpg` for these `.sig` files.
+
+The Windows code signature is a separate check, covered by the [code signing policy](code-signing.md).

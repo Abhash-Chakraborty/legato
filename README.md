@@ -53,7 +53,7 @@ A shortcut starts the microphone, and Silero VAD keeps only the speech. transcri
 
 Install with `winget install abhashchakraborty.legato`, or download `Legato_<version>_x64-setup.exe` (or `arm64` for Windows on Arm) from the [latest release](https://github.com/Abhash-Chakraborty/legato/releases/latest) and run it. It installs for your account and needs no administrator rights. Setup checks your microphone, picks a speech model for your languages and downloads it (0.5 to 1.6 GB). Legato updates itself after that.
 
-The installers aren't code-signed yet, so SmartScreen may say "Windows protected your PC": choose More info, then Run anyway. You can [verify a download](docs/verify.md) against the release signature first.
+The installers aren't code-signed yet, so SmartScreen may say "Windows protected your PC": choose More info, then Run anyway. You can [verify a download](docs/verify.md) against the release signature first. Signing through SignPath Foundation is on its way; the [code signing policy](docs/code-signing.md) says what will be signed and by whom.
 
 To use Legato in apps run as administrator, install the `.msi` instead (for all users), then turn on Settings › General › Work in apps run as administrator.
 
